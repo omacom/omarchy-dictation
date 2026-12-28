@@ -21,7 +21,7 @@ def dist(a,b):
         for j,y in enumerate(b,1): q.append(min(p[j]+1,q[-1]+1,p[j-1]+(x!=y)))
         p=q
     return p[-1]
-print("held-out:");S=evaluate(net,[json.loads(x) for x in open("prep/dev.jsonl")])
+print("held-out:");S=evaluate(net,[json.loads(x) for x in open("prep/dev.jsonl")]);net.eval()
 T=[];l=""
 for x in open(os.path.dirname(os.path.abspath(__file__))+"/spoken.txt"):
     x=x.rstrip()
