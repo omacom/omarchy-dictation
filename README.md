@@ -24,7 +24,7 @@ The models load while you speak, and the program is gone once the text is delive
 
 | Variable | |
 | --- | --- |
-| `DICTATE_LIVE=1` | Run the command at every pause instead of once at the end. It gets more words wrong (6.7% instead of 6.2%), because it can't take back what it already typed when you correct yourself. |
+| `DICTATE_LIVE=1` | Run the command at every pause instead of once at the end. It gets more words wrong (6.5% instead of 6.0%), because it can't take back what it already typed when you correct yourself. |
 | `DICTATE_MODELS=dir` | Where `speech.gguf` and `cleanup.bin` are, instead of `/usr/share/omarchy-dictation`. |
 
 ## Languages
@@ -69,7 +69,7 @@ Share of words wrong after both steps, on English clips kept out of training:
 | --- | --- |
 | Real people talking (351) | 4.1% |
 | Clean dictation (115) | 1.2% |
-| Dictation with "um"s and corrections (103) | 4.1% |
+| Dictation with "um"s and corrections (103) | 4.2% |
 | Other people talking in the background (50) | 9.3% |
 | Noise (50) | 3.0% |
 
