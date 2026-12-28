@@ -5,8 +5,8 @@ CLEAN = src/clean.c src/names.c src/numbers.c
 
 all: dictate dictation-clean
 
-dictate: src/dictate.c $(CLEAN) src/dictate.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) -DMODELS='"$(MODELS)"' $(LDFLAGS) -o $@ src/dictate.c $(CLEAN) -ltranscribe -lm -lpcre2-8
+dictate: src/dictate.c src/words.c $(CLEAN) src/dictate.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -DMODELS='"$(MODELS)"' $(LDFLAGS) -o $@ src/dictate.c src/words.c $(CLEAN) -ltranscribe -lm -lpcre2-8
 
 dictation-clean: src/dictation-clean.c $(CLEAN) src/dictate.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ src/dictation-clean.c $(CLEAN) -lm -lpcre2-8

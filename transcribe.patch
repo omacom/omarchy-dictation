@@ -1,9 +1,9 @@
-Lets a program run the encoder of Cohere Transcribe 2 somewhere else, such as on an NPU. When it returns 0, it runs here as usual.
+Lets a program run the encoder of Cohere Transcribe 2 somewhere else, such as on an NPU (when it returns 0, it runs here as usual), and offer better wordings of a transcript, which the model scores.
 diff --git i/include/transcribe.h w/include/transcribe.h
-index f9e3e92..85085d0 100644
+index f9e3e92..5fecfd9 100644
 --- i/include/transcribe.h
 +++ w/include/transcribe.h
-@@ -2591,6 +2591,14 @@ TRANSCRIBE_API void transcribe_reset_timings(struct transcribe_session * session
+@@ -2591,6 +2591,22 @@ TRANSCRIBE_API void transcribe_reset_timings(struct transcribe_session * session
  /* Result accessors - top level                                            */
  /* ----------------------------------------------------------------------- */
  
@@ -15,11 +15,19 @@ index f9e3e92..85085d0 100644
 +typedef int (*transcribe_encoder)(const float * mel, int frames, int valid, float * out, int n);
 +TRANSCRIBE_API void transcribe_set_encoder(transcribe_encoder encoder);
 +
++/*
++ * Called with each transcript of Cohere Transcribe 2 to offer a better one, or NULL. score
++ * gives the log probability of any wording of the same sound. May be set at any time.
++ */
++typedef const char * (*transcribe_reviser)(const char * text, float (*score)(const char * text, void * context),
++                                           void * context);
++TRANSCRIBE_API void transcribe_set_reviser(transcribe_reviser reviser);
++
  TRANSCRIBE_API const char * transcribe_full_text(const struct transcribe_session * session);
  
  /*
 diff --git i/src/arch/cohere_v2/model.cpp w/src/arch/cohere_v2/model.cpp
-index c4386b3..2d74b99 100644
+index c4386b3..323d9ec 100644
 --- i/src/arch/cohere_v2/model.cpp
 +++ w/src/arch/cohere_v2/model.cpp
 @@ -29,6 +29,7 @@
@@ -30,7 +38,7 @@ index c4386b3..2d74b99 100644
  #include <cmath>
  #include <cstdint>
  #include <cstdio>
-@@ -42,6 +43,12 @@
+@@ -42,6 +43,18 @@
  #include <utility>
  #include <vector>
  
@@ -40,10 +48,16 @@ index c4386b3..2d74b99 100644
 +    g_encoder = encoder;
 +}
 +
++static std::atomic<transcribe_reviser> g_reviser{ nullptr };
++
++extern "C" void transcribe_set_reviser(transcribe_reviser reviser) {
++    g_reviser = reviser;
++}
++
  namespace transcribe::cohere_v2 {
  
  extern const Arch arch;
-@@ -727,6 +734,19 @@ transcribe_status encode_piece(CohereV2Session *     s,
+@@ -727,6 +740,19 @@ transcribe_status encode_piece(CohereV2Session *     s,
                                           shape, 2, kTag);
      }
  
@@ -63,3 +77,53 @@ index c4386b3..2d74b99 100644
      if (const auto st = new_compute_ctx(s, 65536, 32768); st != TRANSCRIBE_OK) {
          return st;
      }
+@@ -1067,6 +1093,49 @@ transcribe_status decode_streams(CohereV2Session *                    s,
+         active.swap(still);
+     }
+ 
++    // ---- the caller's other wordings, each scored in one pass ----
++    if (const transcribe_reviser reviser = g_reviser; reviser != nullptr && single && outs[0].eos) {
++        std::function<float(const char *)> score = [&](const char * text) {
++            std::vector<int32_t> seq = prompt;
++            for (int32_t id : m->text.encode(text)) {
++                seq.push_back(id);
++            }
++            std::vector<DecStream> one{
++                DecStream{ streams[0].cache, 0 }
++            };
++            DecodeOptions opt;
++            opt.n_tok = static_cast<int>(seq.size());
++            if (opt.n_tok > req.cap || new_compute_ctx(s, 65536, 16384) != TRANSCRIBE_OK) {
++                return -1e9f;
++            }
++            DecodeGraph dg = build_decode_graph(s->compute_ctx, m->weights, hp, one, opt);
++            if (alloc_and_compute(
++                    s, dg.graph, [&]() { fill_decode_inputs(dg, hp, one, opt.n_tok, seq); }, "revision") !=
++                TRANSCRIBE_OK) {
++                return -1e9f;
++            }
++            const size_t       V = static_cast<size_t>(hp.vocab_size);
++            std::vector<float> row(V);
++            float              total = 0;
++            for (size_t i = P - 1; i < seq.size(); ++i) {
++                ggml_backend_tensor_get(dg.logits, row.data(), i * V * sizeof(float), V * sizeof(float));
++                const float top = *std::max_element(row.begin(), row.end());
++                float       sum = 0;
++                for (float v : row) {
++                    sum += std::exp(v - top);
++                }
++                total += row[static_cast<size_t>(i + 1 < seq.size() ? seq[i + 1] : eos)] - top - std::log(sum);
++            }
++            return total;
++        };
++        const std::string text = m->text.decode(outs[0].generated.data(), outs[0].generated.size());
++        const char *      better =
++            reviser(text.c_str(), [](const char * t, void * f) { return (*static_cast<decltype(score) *>(f))(t); }, &score);
++        if (better != nullptr) {
++            outs[0].generated = m->text.encode(better);
++        }
++    }
++
+     // ---- teacher-forced logits (debug, full level, single stream) ----
+     if (single && !req.long_form && req.dump >= DumpLevel::Full) {
+         // One prefill pass over sequence[:-1], sequence = prompt + generated

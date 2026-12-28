@@ -69,6 +69,7 @@ static int load(void) {
   int status = transcribe_open(model("speech.gguf"), &p, &session, &Speech);
   if (status) { fprintf(stderr, "dictate: %s: %s\n", model("speech.gguf"), transcribe_status_string(status)); return 0; }
   clean_load(model("cleanup.bin"));
+  load_words();
   void *library = access("/dev/accel/accel0", R_OK) ? NULL : dlopen("dictate-npu.so", RTLD_NOW);
   HasNpu = library && !pthread_create(&Npu, NULL, load_npu, library);    // the processor does the work until it's ready
   return 1;
