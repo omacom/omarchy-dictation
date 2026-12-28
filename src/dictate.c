@@ -167,8 +167,10 @@ static float loudness(const int16_t *s) {                 // of one frame, from 
 
 static int quieter(const void *a, const void *b) { return (*(float *)a > *(float *)b) - (*(float *)a < *(float *)b); }
 
+static float Loud;                                       // how loud the loud parts of the speech before a pause were
+
 // On silence or a click the model makes words up. Speech is six frames above -50 dB, or for a quiet microphone
-// above -68 dB and three times the background, which is the quietest tenth.
+// above -68 dB and three times the background, which is the quietest tenth. After a pause it is also a third as loud as before.
 static int has_speech(const int16_t *s, int n) {
   int frames = n / FRAME, spoken = 0;
   float *level = malloc(sizeof *level * (frames + 1));
@@ -176,8 +178,10 @@ static int has_speech(const int16_t *s, int n) {
   qsort(level, frames, sizeof *level, quieter);
   float least = fminf(.003f, fmaxf(.0004f, frames ? 3 * level[frames / 10] : 0));
   for (int i = 0; i < frames; i++) spoken += level[i] > least;
+  int speech = spoken >= 6 && level[frames - 1] > Loud / 3;
+  if (speech) Loud = level[frames * 9 / 10];
   free(level);
-  return spoken >= 6;
+  return speech;
 }
 
 // Reads sound until it ends. Long dictations are transcribed at pauses along the way, so there is little left to do at the end.
@@ -189,6 +193,7 @@ static void listen_to(int fd, char **command) {
   float loudest = 0;
   char *b = malloc(size);
   int16_t *s;
+  Loud = 0;
   for (ssize_t got; (got = read(fd, b + used, size - used)) > 0 || (got < 0 && errno == EINTR);) {
     if (got < 0) continue;
     if ((used += got) == size) b = realloc(b, size *= 2);
