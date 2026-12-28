@@ -49,6 +49,15 @@ if [[ -n ${1:-} ]]; then
   check 'Um, I think we should meet at four thirty p.m. on Tuesday.' 'I think we should meet at 4:30 PM on Tuesday.' "$1"
   check 'I actually like it.' 'I actually like it.' "$1"
   check 'Send it to, send it to Maria.' 'Send it to Maria.' "$1"
+  check 'Move the stand-up to 10 30 a.m. on Tuesday.' 'Move the stand-up to 10:30 AM on Tuesday.' "$1"
+  check 'Ähm, der Termin ist am fünften, ach nee, am sechsten Mai.' 'Der Termin ist am sechsten Mai.' "$1"
+  check 'Eh, él viene a las tres, no, perdón, a las cuatro.' 'Él viene a las cuatro.' "$1"
+  check 'Euh, on se voit mardi, non, mercredi.' 'On se voit mercredi.' "$1"
+  check "C'est très, très important pour nous." "C'est très, très important pour nous." "$1"
+  check 'Εμ, έλα αύριο.' 'Έλα αύριο.' "$1"
+  check '我们三点,不对,四点见。' '我们四点见。' "$1"
+  check 'えーと、三時、いや、四時に会いましょう。' '四時に会いましょう。' "$1"
+  check '음, 우리 세 시, 아니, 네 시에 만나요.' '우리 네 시에 만나요.' "$1"
 fi
 
 (( failed )) || echo "All good"

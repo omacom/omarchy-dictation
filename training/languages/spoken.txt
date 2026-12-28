@@ -1,0 +1,182 @@
+# de
+Kannst du [äh] die Rechnung an Frau Schuster schicken?
+Treffen wir uns um [drei, nein,] vier Uhr am Bahnhof.
+[Ich wollte, ich wollte] ich wollte nur sagen, dass das Paket angekommen ist.
+Der Termin ist am [fünften, ach nee, am] sechsten Mai.
+[Ähm,] ruf bitte den Klempner an und [frag, äh,] frag ihn, ob er morgen Zeit hat.
+Wir brauchen [zwei, Quatsch,] drei Flaschen Milch und ein Brot.
+[Schreib Peter, nein, warte,] schreib Anna, dass ich später komme.
+Nein, das geht so nicht.
+Ich meine das wirklich ernst.
+Das ist sehr, sehr wichtig für uns.
+Am Dienstag oder am Mittwoch passt es mir gut.
+Warte bitte, bis die Installation fertig ist.
+Der Mann, der das gesagt hat, arbeitet also nicht mehr hier.
+# fr
+Est-ce que tu peux [euh] envoyer la facture à madame Lefèvre ?
+On se retrouve à [trois heures, non,] quatre heures devant la gare.
+[Je voulais, je voulais] je voulais juste dire que le colis est arrivé.
+[Le rendez-vous est le cinq, pardon,] le rendez-vous est le six mai.
+[Euh,] appelle le plombier et [demande, euh,] demande-lui s'il est libre demain.
+Il nous faut [deux, enfin non,] trois bouteilles de lait et du pain.
+[Écris à Pierre, non attends,] écris à Anne que j'arrive plus tard.
+Non, ça ne marche pas comme ça.
+Je veux dire la vérité à mes parents.
+C'est très, très important pour nous.
+Mardi ou mercredi, les deux me vont.
+Attends que l'installation soit terminée.
+Nous nous sommes rencontrés à Lyon l'année dernière.
+# es
+¿Puedes [eh] mandarle la factura a la señora Ruiz?
+Quedamos a las [tres, no,] cuatro delante de la estación.
+[Quería, quería] quería decirte que ha llegado el paquete.
+La cita es el [cinco, perdón, el] seis de mayo.
+[Em,] llama al fontanero y [pregúntale, eh,] pregúntale si puede venir mañana.
+Necesitamos [dos, no, digo,] tres botellas de leche y pan.
+[Escribe a Pedro, no, espera,] escribe a Ana que llego más tarde.
+No, así no funciona.
+Quiero decir la verdad a mis padres.
+Es muy, muy importante para nosotros.
+El martes o el miércoles me viene bien.
+Espera a que termine la instalación.
+Este informe es bueno, pero falta la conclusión.
+# it
+Puoi [ehm] mandare la fattura alla signora Rossi?
+Ci vediamo alle [tre, no,] quattro davanti alla stazione.
+[Volevo, volevo] volevo solo dirti che è arrivato il pacco.
+L'appuntamento è il [cinque, scusa, il] sei maggio.
+[Ehm,] chiama l'idraulico e [chiedi, eh,] chiedi se domani è libero.
+Ci servono [due, anzi,] tre bottiglie di latte e il pane.
+[Scrivi a Pietro, no aspetta,] scrivi ad Anna che arrivo più tardi.
+No, così non funziona.
+Allora ci vediamo domani mattina.
+È molto, molto importante per noi.
+Martedì o mercoledì per me va bene.
+Aspetta che finisca l'installazione.
+Non era arrabbiato, anzi era felice di vederci.
+# pt
+Você pode [hum] mandar a fatura para a dona Helena?
+A gente se encontra às [três, não,] quatro na frente da estação.
+[Eu queria, eu queria] eu queria só dizer que o pacote chegou.
+A consulta é no dia [cinco, desculpa, dia] seis de maio.
+[Ahn,] liga para o encanador e [pergunta, é,] pergunta se ele pode vir amanhã.
+Precisamos de [duas, quer dizer,] três garrafas de leite e pão.
+[Escreve para o Pedro, não, espera,] escreve para a Ana que eu chego mais tarde.
+Não, assim não funciona.
+Isso é o que eu quero dizer.
+É muito, muito importante para nós.
+Terça ou quarta, qualquer dia serve.
+Espera a instalação terminar.
+Então vamos fazer assim, eu compro e você paga.
+# nl
+Kun je [eh] de factuur naar mevrouw De Vries sturen?
+We zien elkaar om [drie, nee,] vier uur bij het station.
+[Ik wilde, ik wilde] ik wilde alleen zeggen dat het pakket er is.
+De afspraak is op [vijf, sorry,] zes mei.
+[Uh,] bel de loodgieter en [vraag, eh,] vraag of hij morgen kan komen.
+We hebben [twee, nee wacht,] drie flessen melk nodig en brood.
+[Schrijf Pieter, nee,] schrijf Anna dat ik later kom.
+Nee, zo werkt het niet.
+Ik bedoel het echt goed.
+Het is heel, heel belangrijk voor ons.
+Dinsdag of woensdag komt mij goed uit.
+Wacht tot de installatie klaar is.
+Dus dat betekent dat we maandag kunnen beginnen.
+# pl
+Czy możesz [yyy] wysłać fakturę do pani Nowak?
+Spotkajmy się o [trzeciej, nie,] czwartej przed dworcem.
+[Chciałem, chciałem] chciałem tylko powiedzieć, że paczka dotarła.
+Wizyta jest [piątego, przepraszam,] szóstego maja.
+[Eee,] zadzwoń do hydraulika i [zapytaj, yyy,] zapytaj, czy ma czas jutro.
+Potrzebujemy [dwóch, to znaczy,] trzech butelek mleka i chleba.
+[Napisz do Piotra, nie, czekaj,] napisz do Anny, że przyjdę później.
+Nie, tak to nie działa.
+To znaczy, że zaczynamy w poniedziałek.
+To jest bardzo, bardzo ważne dla nas.
+Wtorek albo środa mi pasuje.
+Czekaj, aż instalacja się skończy.
+No to do zobaczenia jutro.
+# el
+Μπορείς [εε] να στείλεις το τιμολόγιο στην κυρία Παππά;
+Θα βρεθούμε στις [τρεις, όχι,] τέσσερις μπροστά στον σταθμό.
+[Ήθελα, ήθελα] ήθελα μόνο να πω ότι έφτασε το δέμα.
+Το ραντεβού είναι στις [πέντε, συγγνώμη,] έξι Μαΐου.
+[Εμ,] πάρε τον υδραυλικό και [ρώτα, εε,] ρώτα αν μπορεί αύριο.
+Χρειαζόμαστε [δύο, όχι,] τρία μπουκάλια γάλα και ψωμί.
+[Γράψε στον Πέτρο, όχι, περίμενε,] γράψε στην Άννα ότι θα αργήσω.
+Όχι, έτσι δεν γίνεται.
+Αυτό εννοώ όταν λέω ότι βιάζομαι.
+Είναι πολύ, πολύ σημαντικό για εμάς.
+Την Τρίτη ή την Τετάρτη με βολεύει.
+Περίμενε να τελειώσει η εγκατάσταση.
+Θέλω να πω την αλήθεια στους γονείς μου.
+# zh
+你能[嗯，]把发票发给王女士吗？
+我们[三点,不对,]四点在车站门口见。
+[我想，我想，]我想告诉你包裹到了。
+预约是五月[五号,哦不,]六号。
+[呃，]给水管工打电话，[问他，呃，]问他明天有没有空。
+我们需要[两瓶，不是，]三瓶牛奶和面包。
+[写信给小李，等一下，]写信给小张，说我晚点到。
+不是，这样不行。
+那个文件在桌子上。
+这对我们非常非常重要。
+星期二或者星期三都可以。
+等一下再安装更新。
+他不是老师，是医生。
+# ja
+請求書を[えっと、]田中さんに送ってもらえますか。
+[三時、いや、]四時に駅前で会いましょう。
+[荷物が、荷物が、]荷物が届いたことを伝えたかっただけです。
+予約は五月[五日、すみません、]六日です。
+[あのー、]水道屋さんに電話して、明日来られるか聞いてください。
+牛乳を[二本、じゃなくて、]三本とパンを買ってきて。
+[鈴木さん、違う、]佐藤さんに遅れると伝えて。
+いや、それは無理です。
+あの店のラーメンは本当においしい。
+これは私たちにとってとてもとても大事です。
+火曜日か水曜日なら大丈夫です。
+そのファイルをデスクトップに保存して。
+彼は先生じゃなくて医者です。
+# ko
+청구서를 [음] 김 선생님께 보내 줄 수 있어요?
+우리 [세 시, 아니,] 네 시에 역 앞에서 만나요.
+[택배가, 택배가] 택배가 도착했다고 말하려고 했어요.
+예약은 오월 [오일, 미안,] 육일이에요.
+[어,] 배관공에게 전화해서 내일 시간 있는지 [물어, 어,] 물어봐 줘.
+우유 [두 병, 아니다,] 세 병하고 빵이 필요해요.
+[민수한테, 아니 잠깐,] 지영이한테 늦는다고 문자 보내 줘.
+아니, 그렇게 하면 안 돼.
+그 파일은 책상 위에 있어요.
+이건 우리에게 아주 아주 중요해요.
+화요일이나 수요일이 좋아요.
+잠깐 기다려 주세요.
+그는 선생님이 아니라 의사예요.
+# vi
+Bạn có thể [ờ] gửi hóa đơn cho chị Lan được không?
+Chúng ta gặp nhau lúc [ba giờ, à không,] bốn giờ trước nhà ga.
+[Tôi muốn, tôi muốn] tôi muốn nói là gói hàng đã đến.
+Lịch hẹn là ngày [năm, xin lỗi, ngày] sáu tháng năm.
+[Ừm,] gọi cho thợ sửa ống nước và [hỏi, ờ,] hỏi xem mai anh ấy có rảnh không.
+Chúng ta cần [hai, à nhầm,] ba chai sữa và bánh mì.
+[Nhắn cho Minh, khoan đã,] nhắn cho Hoa là tôi đến muộn.
+Không, như vậy không được.
+Ý tôi là chúng ta nên bắt đầu sớm.
+Điều này rất, rất quan trọng với chúng tôi.
+Thứ ba hoặc thứ tư đều được.
+Chờ cài đặt xong rồi hãy tắt máy.
+Anh ấy không phải giáo viên mà là bác sĩ.
+# ar
+هل يمكنك [اه،] إرسال الفاتورة إلى السيدة ليلى؟
+نلتقي الساعة [الثالثة، لا،] الرابعة أمام المحطة.
+[أردت، أردت] أردت فقط أن أقول إن الطرد وصل.
+الموعد في [الخامس، عفوا،] السادس من مايو.
+[امم،] اتصل بالسباك [واسأله، اه،] واسأله إن كان متاحا غدا.
+نحتاج إلى [زجاجتين، أقصد،] ثلاث زجاجات حليب وخبز.
+[اكتب إلى أحمد، لا لحظة،] اكتب إلى سارة أنني سأتأخر.
+لا، هذا لا يصلح.
+هذا يعني أننا سنبدأ يوم الاثنين.
+هذا مهم جدا جدا بالنسبة لنا.
+الثلاثاء أو الأربعاء يناسبني.
+انتظر حتى ينتهي التثبيت.
+هو ليس معلما بل طبيب.

@@ -6,8 +6,8 @@ Everything it needs is here: one small program and two models. There is no accou
 
 1. `dictate` records your microphone.
 2. The speech model, `speech.gguf` (348 MB), writes down what you said. It's Cohere Transcribe 2.0 Nano, tuned to keep to the speaker when other people are talking.
-3. The cleanup model, `cleanup.bin` (110 MB), takes out "um"s, repeats and false starts. It can only remove words, never add or change them.
-4. Numbers, times, money and addresses are written the way people type them, and the text goes to your app.
+3. The cleanup model, `cleanup.bin` (130 MB), takes out "um"s, repeats and false starts. It can only remove words, never add or change them.
+4. In English, numbers, times, money and addresses are written the way people type them, and the text goes to your app.
 
 The models are attached to each [release](https://github.com/omacom/omarchy-dictation/releases).
 
@@ -29,7 +29,7 @@ The models load while you speak, and the program is gone once the text is delive
 
 ## Languages
 
-Speak English, French, German, Italian, Spanish, Portuguese, Greek, Dutch, Polish, Chinese, Japanese, Korean, Vietnamese or Arabic. There is nothing to set: the speech model hears which one it is, as accurately as when it's told (within 0.4 points on 60 recordings of each). Only English is cleaned up, because the cleanup model deletes real words in other languages.
+Speak English, French, German, Italian, Spanish, Portuguese, Greek, Dutch, Polish, Chinese, Japanese, Korean, Vietnamese or Arabic. There is nothing to set: the speech model hears which one it is, as accurately as when it's told (within 0.4 points on 60 recordings of each). All of them are cleaned up.
 
 ## Intel NPUs
 
@@ -54,7 +54,7 @@ make dictate-npu.so        # needs OpenVINO; goes next to transcribe.cpp's libra
 
 ## Only the cleanup
 
-`dictation-clean` does steps 3 and 4 on any English text, for use in scripts or after another speech recognizer.
+`dictation-clean` does steps 3 and 4 on any text, for use in scripts or after another speech recognizer. It treats numbers as English.
 
 ```bash
 echo "Um, I think we should meet at four thirty p.m. on Tuesday." | ./dictation-clean cleanup.bin
@@ -69,11 +69,13 @@ Share of words wrong after both steps, on English clips kept out of training:
 | --- | --- |
 | Real people talking (351) | 4.1% |
 | Clean dictation (115) | 1.2% |
-| Dictation with "um"s and corrections (103) | 6.5% |
+| Dictation with "um"s and corrections (103) | 4.1% |
 | Other people talking in the background (50) | 9.3% |
 | Noise (50) | 3.0% |
 
 Most of the dictation clips are read by a synthetic voice from the same family (Kokoro) as some of the training speech, though not by the same voices. We had seen about 25 of the test sentences before finishing.
+
+In the other thirteen languages, the cleanup gets 166 of 169 short sentences written by hand exactly right, half of them with something to remove. Earlier versions' mistakes on them guided the training, so expect a little less. On 60 clean recordings of each it changes the share of words wrong by 0.2 points or less, in either direction.
 
 On 40 recordings each of German, Spanish, French and Japanese, the tuned speech model was as accurate as the original to within 0.1 points, or better.
 
@@ -81,10 +83,10 @@ Speech models misspell "Omarchy", so `src/names.c` corrects what they write inst
 
 ## How the models were made
 
-The tuned speech weights are averaged with the original (60/40) and quantized to 4 bits, with a few tensors at 6. The cleanup model is an 8-bit ELECTRA-base that marks each word keep or delete.
+The tuned speech weights are averaged with the original (60/40) and quantized to 4 bits, with a few tensors at 6. The cleanup model is an 8-bit [XLM-RoBERTa base](https://huggingface.co/FacebookAI/xlm-roberta-base) (MIT) that marks each word keep or delete. It has only the 57,000 word pieces our languages use, instead of 250,000.
 
 - Speech: [LibriSpeech](https://huggingface.co/datasets/openslr/librispeech_asr) (CC BY 4.0), [DisfluencySpeech](https://huggingface.co/datasets/amaai-lab/DisfluencySpeech) (Apache 2.0) and speech made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). The labels are what the original model writes for the clean recording.
-- Cleanup: DisfluencySpeech, [halo-dictation-cleanup-data](https://huggingface.co/datasets/hemlo231/halo-dictation-cleanup-data) (Apache 2.0), the rows of [dictation-disfluency-english](https://huggingface.co/datasets/addyo07/dictation-disfluency-english) marked Apache 2.0, CC0, public domain or synthetic, and sentences written by Qwen4. A larger DeBERTa-v3 model trained on the same data was its teacher. The scripts are in [training](training).
+- Cleanup: DisfluencySpeech, [halo-dictation-cleanup-data](https://huggingface.co/datasets/hemlo231/halo-dictation-cleanup-data) (Apache 2.0), the rows of [dictation-disfluency-english](https://huggingface.co/datasets/addyo07/dictation-disfluency-english) marked Apache 2.0, CC0, public domain or synthetic, and sentences written by Qwen4. A larger DeBERTa-v3 model trained on the same data was its teacher in English. For the other languages, sentences written by Qwen4 and from [Common Voice](https://github.com/common-voice/common-voice) (CC0), with the hesitations and corrections added by rule. The scripts are in [training](training).
 
 ## License
 

@@ -1,8 +1,10 @@
-// Marks each spoken word keep or delete with a small ELECTRA encoder and prints the kept words. It can only remove
+// Marks each spoken word keep or delete with a small BERT encoder, in any of the languages it learned, and prints the kept words. It can only remove
 // words, so it never answers, rewrites or invents. Then numbers, times and addresses are written the way people type them.
 // Any problem with the model leaves the words as they were.
+#define _GNU_SOURCE
 #include <ctype.h>
 #include <fcntl.h>
+#include <locale.h>
 #include <math.h>
 #include <omp.h>
 #include <stdint.h>
@@ -11,13 +13,15 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <wctype.h>
 
-enum { MAXTOK = 256, MAXTEXT = 1 << 16 };
-typedef struct { int32_t magic, vocab, emb, dim, layers, heads, ffn, positions, vocab_bytes; float threshold; } Header;
+enum { MAXTOK = 256, MAXTEXT = 1 << 16, UNKNOWN = 100, OPEN, CLOSE };
+typedef struct { int32_t magic, vocab, dim, layers, heads, ffn, positions, vocab_bytes; float threshold; } Header;
 static const Header *H;
 static const char **Piece;          // vocabulary, by id
 static int *Hash, HashSize;
 static const uint8_t *Next;         // next tensor in the file
+static locale_t Unicode;
 
 // Tensors are rows of int8 with one float scale per row, except vectors, which are plain floats.
 typedef struct { const float *scale; const int8_t *q; int rows, cols; } Mat;
@@ -85,55 +89,34 @@ static int find(const char *s, int n) {
     if (!strncmp(Piece[Hash[i]], s, n) && !Piece[Hash[i]][n]) return Hash[i];
   return -1;
 }
-// BERT's uncased word pieces for one word; accents in Latin-1/Latin Extended-A are folded to plain letters
-static int fold(const char *w, int n, char *o) {
-  static const char *A = "aaaaaa*ceeeeiiiidnooooo*ouuuuy**aaaaaa*ceeeeiiiidnooooo*ouuuuy*y";
-  int k = 0;
-  for (int i = 0; i < n; i++) {
-    uint8_t c = w[i];
-    if (c == 0xC3 && i + 1 < n && ((uint8_t)w[i + 1] & 0xC0) == 0x80 && A[w[i + 1] & 63] != '*') o[k++] = A[w[++i] & 63];
-    else if (c == 0xE2 && i + 2 < n && (uint8_t)w[i + 1] == 0x80 && ((uint8_t)w[i + 2] & 0xFE) == 0x98) o[k++] = '\'', i += 2;
-    else o[k++] = c < 128 ? tolower(c) : c;
-  }
-  return k;
-}
+// The longest piece that fits, again and again; "##" marks one inside a word. -1 when there is no room.
 static int pieces(const char *word, int n, int *id, int room) {
-  char b[1024], t[256];
+  char t[66] = "##";
   int k = 0;
-  n = fold(word, n > 1000 ? 1000 : n, b);
-  for (int i = 0; i < n;) {
-    int e = i + 1;
-    if (!ispunct((uint8_t)b[i])) while (e < n && !ispunct((uint8_t)b[e])) e++;
-    int first = k, bad = e - i > 100;
-    for (int s = i; s < e && !bad;) {
-      int x = -1, f = e;
-      for (; f > s && x < 0; f--) {
-        int p = s > i ? 2 : 0;
-        memcpy(t, "##", 2); memcpy(t + p, b + s, f - s);
-        x = find(t, f - s + p);
-      }
-      if (x < 0) { bad = 1; break; }
-      if (k == room) return -1;
-      id[k++] = x; s = f + 1;
+  for (int i = 0, f; i < n; i = f) {
+    int x = -1;
+    for (f = i + 64 < n ? i + 64 : n; f > i; f--) {
+      memcpy(t + 2, word + i, f - i);
+      if (!i) x = find(t + 2, f - i);
+      if (x < 0) x = find(t, f - i + 2);
+      if (x >= 0) break;
     }
-    if (bad) { k = first; if (k == room) return -1; id[k++] = 100; }
-    i = e;
+    if (x < 0) for (x = UNKNOWN, f = i + 1; f < n && (word[f] & 0xC0) == 0x80;) f++;
+    if (k == room) return -1;
+    id[k++] = x;
   }
   return k;
 }
 
 static void encode(const int *id, int n, float *x) {   // x: the last hidden states, dim for each token
-  int E = H->emb, D = H->dim, K = H->heads, S = D / K;
-  Mat we = mat(H->vocab, E), pe = mat(H->positions, E);
-  const float *type = vec(E);
-  Norm en = norm_(E);
-  Lin project = lin(E, D);
-  float *e = calloc(n, 4 * E), *q = calloc(n, 4 * D), *k = calloc(n, 4 * D), *v = calloc(n, 4 * D), *o = calloc(n, 4 * D), *f = calloc(n, 4 * H->ffn);
+  int D = H->dim, K = H->heads, S = D / K;
+  Mat we = mat(H->vocab, D), pe = mat(H->positions, D);
+  Norm en = norm_(D);
+  float *q = calloc(n, 4 * D), *k = calloc(n, 4 * D), *v = calloc(n, 4 * D), *o = calloc(n, 4 * D), *f = calloc(n, 4 * H->ffn);
   for (int i = 0; i < n; i++) {
-    for (int j = 0; j < E; j++) e[i * E + j] = we.q[(size_t)id[i] * E + j] * we.scale[id[i]] + pe.q[i * E + j] * pe.scale[i] + type[j];
-    normalize(&en, e + i * E, E);
+    for (int j = 0; j < D; j++) x[i * D + j] = we.q[(size_t)id[i] * D + j] * we.scale[id[i]] + pe.q[i * D + j] * pe.scale[i];
+    normalize(&en, x + i * D, D);
   }
-  apply(&project, e, x, n);
   for (int l = 0; l < H->layers; l++) {
     Lin lq = lin(D, D), lk = lin(D, D), lv = lin(D, D), lo = lin(D, D);
     Norm n1 = norm_(D);
@@ -164,17 +147,39 @@ static void encode(const int *id, int n, float *x) {   // x: the last hidden sta
     for (int i = 0; i < n * D; i++) x[i] += q[i];
     for (int i = 0; i < n; i++) normalize(&n2, x + i * D, D);
   }
-  free(e), free(q), free(k), free(v), free(o), free(f);
+  free(q), free(k), free(v), free(o), free(f);
 }
 
-typedef struct { const char *s; int n; float keep; } Word;
+typedef struct { const char *s; int n, gap; float keep; } Word;   // gap: a space comes before it
 static int ends(char c) { return c == '.' || c == '?' || c == '!'; }
+static int closes(const Word *w) {                     // ends a sentence in any script
+  return ends(w->s[w->n - 1]) || (w->n > 1 && !memcmp(w->s + w->n - 2, "؟", 2)) || (w->n == 3 && (!memcmp(w->s, "。", 3) || !memcmp(w->s, "？", 3) || !memcmp(w->s, "！", 3)));
+}
+static int alone(const char *s) {                      // Chinese and Japanese have no spaces: every character is a word
+  uint8_t c = *s;
+  return ((c >= 0xE3 && c <= 0xE9) || (c == 0xEF && (uint8_t)s[1] >= 0xBC)) && s[1] && s[2];
+}
+static int letter(const char *s, wint_t *c) {          // the first letter, and its length
+  int n = (uint8_t)*s < 0xC0 ? 1 : (uint8_t)*s < 0xE0 ? 2 : (uint8_t)*s < 0xF0 ? 3 : 4;
+  *c = n == 1 ? (uint8_t)*s : *s & (0x7F >> n);
+  for (int i = 1; i < n; i++) if (!s[i]) return *c = 0, 1; else *c = *c << 6 | (s[i] & 0x3F);
+  return n;
+}
+static int capital(const char *s) { wint_t c; letter(s, &c); return iswupper_l(c, Unicode); }
+static void capitalize(char *s) {
+  wint_t c;
+  int n = letter(s, &c);
+  c = towupper_l(c, Unicode);
+  if (n != (c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4)) return;
+  for (int i = n - 1; i > 0; i--, c >>= 6) s[i] = 0x80 | (c & 0x3F);
+  *s = n == 1 ? c : (0xF00 >> n) | c;
+}
 
 static void score(Word *w, int from, int to) {         // fills w[from..to).keep; words must fit MAXTOK
   int id[MAXTOK], first[MAXTOK], n = 1;
-  id[0] = 101;
+  id[0] = OPEN;
   for (int i = from; i < to; i++) first[i - from] = n, n += pieces(w[i].s, w[i].n, id + n, MAXTOK - 1 - n);
-  id[n++] = 102;
+  id[n++] = CLOSE;
   float *x = calloc(n, 4 * H->dim), y[n];
   const uint8_t *start = Next;
   encode(id, n, x);
@@ -191,9 +196,10 @@ int clean_load(const char *path) {
   if (fd < 0 || fstat(fd, &st) || (size_t)st.st_size < sizeof *H) return 0;
   const Header *h = mmap(0, st.st_size, PROT_READ, MAP_PRIVATE | MAP_POPULATE, fd, 0);
   close(fd);
-  if (h == MAP_FAILED || h->magic != 0x314c4344) return 0;
+  if (h == MAP_FAILED || h->magic != 0x324c4344) return 0;
   if (!getenv("OMP_NUM_THREADS") && omp_get_num_procs() > 8) omp_set_num_threads(8);
   pick_dot();
+  if (!(Unicode = newlocale(LC_CTYPE_MASK, "C.UTF-8", 0))) return 0;
   H = h;
   const char *p = (const char *)(H + 1);
   Next = (const uint8_t *)p + ((H->vocab_bytes + 3) & ~3);
@@ -215,7 +221,9 @@ const char *clean(const char *in) {
     while (isspace((uint8_t)*c)) c++;
     if (!*c) break;
     w[n].s = c;
-    while (*c && !isspace((uint8_t)*c)) c++;
+    w[n].gap = c > in && isspace((uint8_t)c[-1]);
+    if (alone(c)) c += 3;
+    else while (*c && !isspace((uint8_t)*c) && !alone(c)) c++;
     w[n].n = c - w[n].s; n++;
   }
   // long dictations are scored in windows that break after a sentence when there is one
@@ -226,28 +234,29 @@ const char *clean(const char *in) {
       if (k < 0) return in;
       if (t + k > MAXTOK) break;
       t += k; to++;
-      if (ends(w[to - 1].s[w[to - 1].n - 1])) stop = to;
+      if (closes(&w[to - 1])) stop = to;
     }
     if (to < n && stop > from) to = stop;
     if (to == from) return in;
     score(w, from, to); from = to;
   }
   char *o = out;
-  int start = 1, cut = 0;                              // the next kept word opens a sentence, and follows removed ones
+  int start = 1, cut = 0, gap = 0;                     // the next kept word opens a sentence, and follows removed ones
   for (int i = 0; i < n; i++) {
     char last = w[i].s[w[i].n - 1];
+    gap |= w[i].gap;
     if (w[i].keep < H->threshold) {                    // a removed word leaves its full stop behind when a sentence follows
-      if (ends(last) && kept && !ends(o[-1]) && (i + 1 == n || isupper((uint8_t)*w[i + 1].s))) {
+      if (ends(last) && kept && !ends(o[-1]) && (i + 1 == n || capital(w[i + 1].s))) {
         while (o > out && (o[-1] == ',' || o[-1] == ';')) o--;
         *o++ = last; start = 1;
       }
       cut = 1;
       continue;
     }
-    if (kept) *o++ = ' ';
+    if (kept && gap) *o++ = ' ';
     memcpy(o, w[i].s, w[i].n);
-    if (start && cut && islower((uint8_t)*o) && (kept || isupper((uint8_t)*w[0].s))) *o = toupper(*o);
-    o += w[i].n; kept++; start = ends(last); cut = 0;
+    if (start && cut && (kept || capital(w[0].s))) capitalize(o);
+    o += w[i].n; kept++; start = ends(last); cut = gap = 0;
   }
   if (!kept) return in;
   *o = 0;

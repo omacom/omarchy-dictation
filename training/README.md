@@ -4,12 +4,21 @@ These are the scripts that made the released models, kept as they ran on one 24 
 
 ## Cleanup
 
+First a teacher that knows only English:
+
 1. `write.py 660` has a local model write dictation as it was said and as it was meant. It expects an OpenAI-compatible server on port 18300.
 2. `label.py` transcribes the clean training speech with the original speech model.
 3. `prep.py` turns it all into words marked keep or delete.
 4. `train.py microsoft/deberta-v3-large runs/teacher 3 12 2e-5` trains the teacher, and `soft.py runs/teacher prep/soft.jsonl` collects its opinions.
-5. `base.py`, then `train.py runs/electra-base runs/base 5 32 5e-5 --teach prep/soft.jsonl` trains the small model.
-6. `export.py runs/base cleanup.bin` writes the file `dictation-clean` reads.
+
+Then the model for all fourteen languages, with the scripts in `languages/`, `sentencepiece` installed, and a folder of its own to work in:
+
+1. Copy the English rows, `prep/{train,dev,soft}.jsonl`, to `english/`. We used 40,000 of the soft ones. Put the sentences from Common Voice (`server/data/<language>/`: `sentence-collector.txt`, also `frasi.txt` for Italian, `cn.txt` and `wiki.zh-cn.txt` for Chinese; 30,000 at most) in `sentences/<language>.txt`, and [XLM-RoBERTa base](https://huggingface.co/FacebookAI/xlm-roberta-base) in `xlmr/`.
+2. `write.py 2100` has the local model write correct dictation in the other languages, with one phrase as `{wrong|right}`.
+3. `rows.py` makes "um"s, repeats, false starts and corrections out of that by rule, so every mark is right. `languages.py` has each language's own words for it.
+4. `base.py 57000` keeps the word pieces our languages use, which makes the model half as big.
+5. `train.py runs/base runs/cleanup 3 32 5e-5 --teach english/soft.jsonl` trains it, and `judge.py runs/cleanup` tests it: on rows kept apart, on sentences written by hand (`spoken.txt`) and on clean speech, with transcripts in `fleurs/<language>/`.
+6. `export.py runs/cleanup cleanup.bin` writes the file `dictation-clean` reads.
 
 ## Speech
 

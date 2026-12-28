@@ -139,8 +139,9 @@ static int is_english(const char *text) {
 // Writes Raw out the way people type and hands it to the command, or prints it.
 static void deliver(char **command) {
   if (!*Raw) return;
-  char *t = spell_names(Raw), *line;
-  if (is_english(t)) t = format_numbers(clean(t));       // both know only English
+  const char *t = clean(spell_names(Raw));
+  char *line;
+  if (is_english(t)) t = format_numbers(t);              // which knows only English
   if (asprintf(&line, "%s%s", Delivered++ ? " " : "", t) < 0) exit(1);
   *Raw = 0;
   if (!command) { fputs(line, stdout); return; }
