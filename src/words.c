@@ -97,7 +97,7 @@ static const char *revise(const char *text, float (*score)(const char *, void *)
     snprintf(other, sizeof other, "%.*s%s%s", g.from, now, Words[g.word], now + g.to);
     if (!likely) likely = score(now, context);
     float p = score(other, context);
-    if (likely - p > 26 - 40 * g.off || strlen(other) >= sizeof now - LONGEST) continue;      // it finds names unlikely however clear
+    if (p < -1e8f || likely - p > 26 - 40 * g.off || strlen(other) >= sizeof now - LONGEST) continue;      // not scored, or too unlikely
     strcpy(now, other);
     likely = p;
     count = look(now, found, 256);

@@ -37,7 +37,7 @@ Kubernetes
 Poughkeepsie
 ```
 
-When something in the transcript looks like one of them, the speech model says whether your word fits the sound too. With such a list, 323 of 360 synthetic sentences with a rare name or term had it right; without it, 212 did. It costs 30 to 40 ms and hardly touches anything else: with 180 words listed, 19 of 941 other recordings changed, and the share of words wrong went from 6.0% to 5.9%. A common word that sounds like yours can still turn into it ("roof" became "Ruff"), so list only what you use.
+When something in the transcript looks like one of them, the speech model says whether your word fits the sound too. With such a list, 323 of 360 synthetic sentences with a rare name or term had it right; without it, 212 did. It costs 30 to 40 ms and hardly touches anything else: with 180 words listed, 19 of 941 other recordings changed, and the share of words wrong went from 6.0% to 5.9%. A common word that sounds like yours can still turn into it ("roof" became "Ruff"), so list only what you use. It works in languages written with spaces, so not in Chinese or Japanese.
 
 ## Languages
 
