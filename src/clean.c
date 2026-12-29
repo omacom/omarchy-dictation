@@ -242,8 +242,15 @@ static const char *part(const char *in, int before, int to) {
   return out = strndup(in + before, to > before ? to - before : 0);
 }
 
+static int often_corrected(const Word *w, int i) {     // a number, or a name or a day: a capital inside a sentence, but not "I" or "I'm"
+  const char *s = w[i].s;
+  for (int j = 0; j < w[i].n; j++) if (isdigit((uint8_t)s[j])) return 1;
+  return i && !closes(&w[i - 1]) && capital(s) && !(*s == 'I' && !isalpha((uint8_t)s[1]));
+}
+
 // Leaves out the first bytes, which were typed before, and what comes after *until. Sets that to the end of the last word it kept.
-const char *clean(const char *in, int before, int *until) {
+// With hold, more is to come: the last eight words stop before one that the next words may still take back.
+const char *clean(const char *in, int before, int *until, int hold) {
   static Word w[MAXTEXT / 2];
   static char out[2 * MAXTEXT];
   int n = 0, kept = 0;
@@ -284,6 +291,9 @@ const char *clean(const char *in, int before, int *until) {
     if (m) next_word(&t, &word), before = t - in;
     else while (b < next) w[b++].keep = 1;             // a correction reads better with its "no" left in
   }
+  for (int i = n > 8 ? n - 8 : 0; hold && i < n; i++)
+    if (w[i].s >= in + before && w[i].s < in + *until && ((w[i].keep > .01f && w[i].keep < .99f) || often_corrected(w, i))) *until = w[i].s - in;
+  if (hold && *until <= before) return *until = before, "";
   char *o = out, *new = out;
   int start = 1, cut = 0, gap = 0;                     // the next kept word opens a sentence, and follows removed ones
   int last_kept = before;

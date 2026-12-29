@@ -9,6 +9,6 @@ int main(int argc, char **argv) {
   if (argc > 1) clean_load(argv[1]);
   const char *text = spell_names(in);
   int to = strlen(text);
-  fputs(format_numbers(clean(text, 0, &to)), stdout);
+  fputs(format_numbers(clean(text, 0, &to, 0)), stdout);
   return 0;
 }

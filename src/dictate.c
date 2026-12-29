@@ -3,7 +3,7 @@
 // dictate toggle COMMAND...  stop when recording, start otherwise
 // dictate status             "recording" or "idle"
 // dictate file RECORDING...  print the text of raw 16 kHz mono 16-bit recordings
-// With DICTATE_LIVE=1, COMMAND runs at every pause with what came since the last one, instead of once at the end.
+// With DICTATE_LIVE=1, COMMAND runs while you speak with what came since the last time, instead of once at the end.
 // There is no daemon: the models load while you speak, and the program is gone once the text is delivered.
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -19,6 +19,7 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <transcribe.h>
 #include <unistd.h>
 #include "dictate.h"
@@ -29,6 +30,7 @@ static volatile sig_atomic_t Signal;
 static pid_t Recorder;
 static char *Raw;                                        // heard, not yet delivered
 static char *Heard;                                      // Raw at the pause before
+static char *Before;                                     // Raw the time before
 static char *Said;                                       // of a live dictation: what Raw was before it was heard again with more after it
 
 static void quiet(transcribe_log_level level, const char *message, void *data) {
@@ -57,7 +59,7 @@ static void *load_npu(void *library) {
 }
 
 static int load(void) {
-  Raw = calloc(1, 1); Said = calloc(1, 1); Heard = calloc(1, 1);
+  Raw = calloc(1, 1); Said = calloc(1, 1); Heard = calloc(1, 1); Before = calloc(1, 1);
   transcribe_log_set(quiet, NULL);
   transcribe_init_backends_default();
   struct transcribe_model_load_params p;
@@ -181,6 +183,22 @@ static int splits(int at) {
   return same;
 }
 
+// How many words at the end of Raw weren't heard the same the time before, as what was cut off in the middle of a word is often wrong.
+static int unsure(void) {
+  const char *now = Raw + heard_before(Raw, Said), *old = Before + heard_before(Before, Said), *a, *b;
+  int n, words = 0;
+  do n = next_word(&now, &a); while (n && n == next_word(&old, &b) && !strncasecmp(a, b, n));
+  for (; n; n = next_word(&now, &a)) words++;
+  return words;
+}
+
+static pid_t Command;
+
+static void delivered(void) {
+  while (Command && waitpid(Command, NULL, 0) < 0 && errno == EINTR);
+  Command = 0;
+}
+
 // Writes Raw out the way people type and hands it to the command, or prints it. A live dictation leaves out what it said before and,
 // until the end, holds the last words back, as people pause before they correct themselves.
 static void deliver(char **command, int hold, int end) {
@@ -190,6 +208,8 @@ static void deliver(char **command, int hold, int end) {
   const char *t = Raw, *word;
   int words = 0, to = strlen(Raw), english = is_english(Raw);          // before cleaning, as an "uh" tells too
   if (!end) {
+    if (hold) hold = fmax(hold, unsure());
+    free(Before); Before = strdup(Raw);
     while (next_word(&t, &word)) words++;
     do {
       t = Raw;
@@ -199,7 +219,7 @@ static void deliver(char **command, int hold, int end) {
   }
   int before = heard_before(Raw, Said);
   if (to <= before && !end) return;
-  t = clean(Raw, before, &to);
+  t = clean(Raw, before, &to, hold);
   if (*t && strchr(".?!", *t) && t[1] == ' ' && islower((uint8_t)t[2])) t++;     // the stop of "p.m." when the sentence goes on
   char *line = strdup(english ? format_numbers(t) : t);                // which knows only English
   free(Said); Said = strndup(Raw, to);
@@ -212,9 +232,9 @@ static void deliver(char **command, int hold, int end) {
   memcpy(run, command, sizeof *run * args);
   run[args] = line; run[args + 1] = NULL;
   wait_turn();
-  pid_t pid = fork();
-  if (!pid) { signal(SIGINT, SIG_DFL); signal(SIGTERM, SIG_DFL); execvp(*run, run); perror(*run); _exit(127); }
-  while (waitpid(pid, NULL, 0) < 0 && errno == EINTR);
+  delivered();                                           // the piece before
+  if (!(Command = fork())) { signal(SIGINT, SIG_DFL); signal(SIGTERM, SIG_DFL); execvp(*run, run); perror(*run); _exit(127); }
+  if (end) delivered();
 }
 
 static int quieter(const void *a, const void *b) { return (*(float *)a > *(float *)b) - (*(float *)a < *(float *)b); }
@@ -237,13 +257,15 @@ static int has_speech(const int16_t *s, int n, int last) {
   return speech;
 }
 
+static double seconds(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec / 1e9; }
+
 // Reads sound until it ends. Long dictations are transcribed at pauses along the way, so there is little left to do at the end.
 static void listen_to(int fd, char **command) {
   const char *set = getenv("DICTATE_LIVE");
-  int live = set && !strcmp(set, "1"), least = live ? 3 * RATE : 16 * RATE, pause = live ? RATE * 7 / 10 : RATE / 2;
+  int live = set && !strcmp(set, "1"), least = live ? 3 * RATE : 16 * RATE, pause = RATE / 2;
   size_t size = 1 << 20, used = 0;                       // bytes
   int from = 0, at = 0, quiet = 0;                       // samples: the untranscribed part, how far we looked, the pause so far
-  int start = 0, still = 0, noise = 0;                   // and for live typing: what to hear again, the quiet and loud frames after that
+  int start = 0, still = 0, noise = 0, next = 0;         // and for live typing: what to hear again, the quiet and loud frames after that, and when
   float loudest = 0, before = 0;                         // now, and before the last pause
   char *b = malloc(size);
   int16_t *s;
@@ -254,9 +276,17 @@ static void listen_to(int fd, char **command) {
     for (s = (int16_t *)b; at + FRAME <= (int)(used / 2); at += FRAME) {
       float level = loudness(s + at);
       if (level < before / 10) still++; else noise++;
-      if (still == 45 && noise < 6) still++, deliver(command, 0, 0);     // two seconds of silence: no correction is coming
+      if (still == 45 && noise < 6) still++, deliver(command, 0, 0);     // about two seconds of silence: no correction is coming
       if (level > loudest) loudest = level;
       quiet = level < loudest / 10 ? quiet + FRAME : 0;
+      if (live) pause = RATE * (at - start > 10 * RATE ? .3 : .7);         // hearing it all again takes longer and longer
+      if (live && at >= next && quiet < pause && at - from >= RATE && !Signal && has_speech(s + from, at - from, 1)) {
+        double began = seconds();
+        *Raw = 0;
+        transcribe(s + start, at - start);
+        deliver(command, 2, 0);
+        next = at + RATE * (command ? fmax(.8, 2 * (seconds() - began)) : .8);     // a slow computer has to keep up
+      }
       if (quiet < pause || at - from < least || Signal == SIGTERM || !has_speech(s + from, at - from, 0)) continue;
       int cut = at - quiet / 2;
       if (live) *Raw = 0;
@@ -269,6 +299,7 @@ static void listen_to(int fd, char **command) {
         if (cut - start > 10 * RATE && next_word(&rest, &word)) {      // hear only the last part again
           memmove(Said, Said + old, strlen(Said + old) + 1);
           memmove(Raw, Raw + old, strlen(Raw + old) + 1);
+          free(Before); Before = strdup(Raw);
           start = from;
         }
         free(Heard); Heard = strdup(Raw);
@@ -329,7 +360,7 @@ int main(int argc, char **argv) {
       if (fd < 0) return perror(argv[i]), 1;
       listen_to(fd, NULL);
       putchar('\n');
-      *Raw = *Said = *Heard = 0;
+      *Raw = *Said = *Heard = *Before = 0;
       close(fd);
     }
     return 0;
