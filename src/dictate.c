@@ -172,6 +172,15 @@ static int heard_before(const char *now, const char *old) {
   return at;
 }
 
+// Whether Raw is written the same in two parts, split there. "Twenty" and "five percent" aren't.
+static int splits(int at) {
+  char *head = strndup(Raw, at), *all = format_numbers(Raw), *first = format_numbers(head), *rest = format_numbers(Raw + at);
+  size_t n = strlen(first);
+  int same = !strncmp(all, first, n) && !strcmp(all + n, rest);
+  free(head); free(all); free(first); free(rest);
+  return same;
+}
+
 // Writes Raw out the way people type and hands it to the command, or prints it. A live dictation leaves out what it said before and,
 // until the end, holds the last words back, as people pause before they correct themselves.
 static void deliver(char **command, int hold, int end) {
@@ -179,13 +188,16 @@ static void deliver(char **command, int hold, int end) {
   char *spelled = strdup(spell_names(Raw));
   free(Raw); Raw = spelled;
   const char *t = Raw, *word;
-  int words = 0, to = strlen(Raw);
+  int words = 0, to = strlen(Raw), english = is_english(Raw);          // before cleaning, as an "uh" tells too
   if (!end) {
     while (next_word(&t, &word)) words++;
-    for (t = Raw; words > hold; words--) next_word(&t, &word);
-    to = t - Raw;
+    do {
+      t = Raw;
+      for (int i = hold; i < words; i++) next_word(&t, &word);
+      to = t - Raw;
+    } while (english && !splits(to) && ++hold);
   }
-  int before = heard_before(Raw, Said), english = is_english(Raw);     // before cleaning, as an "uh" tells too
+  int before = heard_before(Raw, Said);
   if (to <= before && !end) return;
   t = clean(Raw, before, &to);
   if (*t && strchr(".?!", *t) && t[1] == ' ' && islower((uint8_t)t[2])) t++;     // the stop of "p.m." when the sentence goes on
@@ -231,7 +243,7 @@ static void listen_to(int fd, char **command) {
   int live = set && !strcmp(set, "1"), least = live ? 3 * RATE : 16 * RATE, pause = live ? RATE * 7 / 10 : RATE / 2;
   size_t size = 1 << 20, used = 0;                       // bytes
   int from = 0, at = 0, quiet = 0;                       // samples: the untranscribed part, how far we looked, the pause so far
-  int start = 0, still = 0;                              // and for live typing: what to hear again, how long the pause went on after that
+  int start = 0, still = 0, noise = 0;                   // and for live typing: what to hear again, the quiet and loud frames after that
   float loudest = 0, before = 0;                         // now, and before the last pause
   char *b = malloc(size);
   int16_t *s;
@@ -241,8 +253,8 @@ static void listen_to(int fd, char **command) {
     if ((used += got) == size) b = realloc(b, size *= 2);
     for (s = (int16_t *)b; at + FRAME <= (int)(used / 2); at += FRAME) {
       float level = loudness(s + at);
-      still = level < before / 10 ? still + FRAME : -LONGEST;
-      if (still == 45 * FRAME) deliver(command, 0, 0);     // two seconds of silence: no correction is coming
+      if (level < before / 10) still++; else noise++;
+      if (still == 45 && noise < 6) still++, deliver(command, 0, 0);     // two seconds of silence: no correction is coming
       if (level > loudest) loudest = level;
       quiet = level < loudest / 10 ? quiet + FRAME : 0;
       if (quiet < pause || at - from < least || Signal == SIGTERM || !has_speech(s + from, at - from, 0)) continue;
@@ -261,7 +273,7 @@ static void listen_to(int fd, char **command) {
         }
         free(Heard); Heard = strdup(Raw);
       } else start = cut;
-      from = cut; quiet = 0; still = 0; before = live ? loudest : 0; loudest = 0;
+      from = cut; quiet = 0; still = noise = 0; before = live ? loudest : 0; loudest = 0;
     }
     if (used >= 2ul * LONGEST && Recorder) kill(Recorder, SIGTERM);
   }
