@@ -1,0 +1,84 @@
+// The speech model, as dictate opens it. And libomarchy-speech.so, which Omi hears with: the same model, and one that tells when
+// someone speaks, behind a few functions that stay the same when transcribe.cpp changes. The sound is 16 kHz mono 16-bit.
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <transcribe.h>
+#include <transcribe/vad.h>
+#include <unistd.h>
+#include "dictate.h"
+
+static struct transcribe_session *Speech;
+static struct transcribe_vad_session *Detector;
+
+static void quiet(transcribe_log_level level, const char *message, void *data) {
+  (void)data;
+  if (level == TRANSCRIBE_LOG_LEVEL_ERROR) fputs(message, stderr);
+}
+
+static int worked(int status, const char *what) {
+  if (status) fprintf(stderr, "%s: %s\n", what, transcribe_status_string(status));
+  return !status;
+}
+
+static struct transcribe_model_load_params on_processor(void) {
+  struct transcribe_model_load_params p;
+  transcribe_model_load_params_init(&p);
+  p.backend = TRANSCRIBE_BACKEND_CPU;
+  return p;
+}
+
+struct transcribe_session *speech_open(const char *path) {
+  transcribe_log_set(quiet, NULL);
+  transcribe_init_backends_default();
+  struct transcribe_model_load_params p = on_processor();
+  struct transcribe_session_params session;
+  transcribe_session_params_init(&session);
+  int cores = sysconf(_SC_NPROCESSORS_ONLN);
+  session.n_threads = cores > 9 ? 8 : cores > 2 ? cores - 2 : 1;         // on every core, any other work would hold it up
+  struct transcribe_session *speech = NULL;
+  return worked(transcribe_open(path, &p, &session, &speech), path) ? speech : NULL;
+}
+
+static float *floats(const int16_t *sound, int samples) {
+  float *f = malloc(sizeof *f * (samples + 1));
+  for (int i = 0; i < samples; i++) f[i] = sound[i] / 32768.f;
+  return f;
+}
+
+// 0 when Omi can't hear. The functions below then mustn't be used.
+int hear_load(const char *speech, const char *detector) {
+  struct transcribe_model *model = NULL;
+  if (Detector) return 1;
+  if (!(Speech = speech_open(speech))) return 0;
+  struct transcribe_model_load_params p = on_processor();
+  if (!worked(transcribe_model_load_file(detector, &p, &model), detector) ||
+      !worked(transcribe_vad_session_init(model, NULL, &Detector), detector)) return 0;
+  load_words();
+  return 1;
+}
+
+// How likely someone speaks in the next 512 samples, from 0 to 1, or below 0 when it failed.
+float hear_voice(const int16_t *sound, int samples) {
+  float *f = floats(sound, samples);
+  int ok = worked(transcribe_vad_stream_feed(Detector, f, samples), "detector");
+  free(f);
+  const float *likely = ok ? transcribe_vad_probs(Detector) : NULL;     // none for less than 512 samples
+  return likely ? *likely : -1;
+}
+
+void hear_afresh(void) { transcribe_vad_stream_reset(Detector); }        // what comes next has nothing to do with what came before
+
+// What was said, valid until the next call. NULL when it failed, also when only the start was heard: a "yes" may have had a "but" after it.
+const char *hear_words(const int16_t *sound, int samples, const char *language) {
+  struct transcribe_run_params p;
+  transcribe_run_params_init(&p);
+  p.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
+  p.language = language;
+  float *f = floats(sound, samples);
+  int ok = worked(transcribe_run(Speech, f, samples, &p), "speech");
+  free(f);
+  static char *words;
+  free(words);
+  return words = ok ? spell_names(transcribe_full_text(Speech)) : NULL;
+}

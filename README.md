@@ -25,7 +25,7 @@ The models load while you speak, and the program is gone once the text is delive
 | Variable | |
 | --- | --- |
 | `DICTATE_LIVE=1` | Type as you speak: run the command again and again with what came since the last time, instead of once at the end. |
-| `DICTATE_MODELS=dir` | Where `speech.gguf` and `cleanup.bin` are, instead of `/usr/share/omarchy-dictation`. |
+| `DICTATE_MODELS=dir` | Where all the models are, instead of where the build put them. |
 
 ### Typing as you speak
 
@@ -70,6 +70,10 @@ make test CLEANUP=cleanup.bin
 make dictate-npu.so        # needs OpenVINO; goes next to transcribe.cpp's libraries
 ```
 
+`MODELS` says where the models will be, `/usr/share/omarchy-dictation` by default, and `SPEECH` where `speech.gguf` is when that is somewhere else.
+
+`make` also builds `libomarchy-speech.so`, which Omi, Omarchy's voice agent, hears with. It has the same speech model, your own words and [Silero](https://github.com/snakers4/silero-vad), which tells when someone speaks, behind the four `hear_` functions in `src/speech.c`.
+
 ## Only the cleanup
 
 `dictation-clean` does steps 3 and 4 on any text, for use in scripts or after another speech recognizer. It treats numbers as English.
@@ -108,4 +112,4 @@ The tuned speech weights are averaged with the original (60/40) and quantized to
 
 ## License
 
-The code is [MIT](LICENSE). The models are [Apache 2.0](LICENSE-models), as are the ones they were made from.
+The code is [MIT](LICENSE). The models are [Apache 2.0](LICENSE-models). The speech model was made from one that is Apache 2.0 too, the cleanup model from XLM-RoBERTa, which is MIT.

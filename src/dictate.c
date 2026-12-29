@@ -33,15 +33,10 @@ static char *Heard;                                      // Raw at the pause bef
 static char *Before;                                     // Raw the time before
 static char *Said;                                       // of a live dictation: what Raw was before it was heard again with more after it
 
-static void quiet(transcribe_log_level level, const char *message, void *data) {
-  (void)data;
-  if (level == TRANSCRIBE_LOG_LEVEL_ERROR) fputs(message, stderr);
-}
-
-static const char *model(const char *name) {
+static const char *model(const char *usual, const char *name) {
   static char path[4096];
   const char *dir = getenv("DICTATE_MODELS");
-  snprintf(path, sizeof path, "%s/%s", dir ? dir : MODELS, name);
+  snprintf(path, sizeof path, "%s/%s", dir ? dir : usual, name);
   return path;
 }
 
@@ -53,25 +48,15 @@ static void *load_npu(void *library) {
   char cache[4096], network[4096];
   const char *dir = getenv("XDG_CACHE_HOME");
   snprintf(cache, sizeof cache, "%s%s/omarchy-dictation", dir ? dir : getenv("HOME"), dir ? "" : "/.cache");
-  snprintf(network, sizeof network, "%s", model("speech-npu.xml"));
+  snprintf(network, sizeof network, "%s", model(MODELS, "speech-npu.xml"));
   if (npu_load(network, cache)) transcribe_set_encoder(dlsym(library, "npu_encode"));
   return NULL;
 }
 
 static int load(void) {
   Raw = calloc(1, 1); Said = calloc(1, 1); Heard = calloc(1, 1); Before = calloc(1, 1);
-  transcribe_log_set(quiet, NULL);
-  transcribe_init_backends_default();
-  struct transcribe_model_load_params p;
-  transcribe_model_load_params_init(&p);
-  p.backend = TRANSCRIBE_BACKEND_CPU;
-  struct transcribe_session_params session;
-  transcribe_session_params_init(&session);
-  int cores = sysconf(_SC_NPROCESSORS_ONLN);
-  session.n_threads = cores > 9 ? 8 : cores > 2 ? cores - 2 : 1;         // on every core, any other work would hold it up
-  int status = transcribe_open(model("speech.gguf"), &p, &session, &Speech);
-  if (status) { fprintf(stderr, "dictate: %s: %s\n", model("speech.gguf"), transcribe_status_string(status)); return 0; }
-  clean_load(model("cleanup.bin"));
+  if (!(Speech = speech_open(model(SPEECH, "speech.gguf")))) return 0;
+  clean_load(model(MODELS, "cleanup.bin"));
   load_words();
   void *library = access("/dev/accel/accel0", R_OK) ? NULL : dlopen("dictate-npu.so", RTLD_NOW);
   HasNpu = library && !pthread_create(&Npu, NULL, load_npu, library);    // the processor does the work until it's ready
@@ -326,7 +311,8 @@ static void record(char **command) {
   int pipe[2];
   if (pipe2(pipe, O_CLOEXEC)) exit(1);
   fcntl(pipe[1], F_SETPIPE_SZ, 1 << 20);                 // half a minute of sound, for a slow first load of the models
-  if (!(Recorder = fork())) {
+  if ((Recorder = fork()) < 0) { perror("dictate"); exit(1); }          // before kill(-1) could end all the user's programs
+  if (!Recorder) {
     sigset_t none;
     sigemptyset(&none);
     sigprocmask(SIG_SETMASK, &none, NULL);
@@ -368,7 +354,7 @@ int main(int argc, char **argv) {
   int pid = 0;
   Lock = runtime("dictate.lock");
   int recording = flock(Lock, LOCK_EX | LOCK_NB) != 0;   // the recording holds the lock, so a crash can't leave one behind
-  if (recording && pread(Lock, &pid, sizeof pid, 0) != sizeof pid) return 1;
+  if (recording && (pread(Lock, &pid, sizeof pid, 0) != sizeof pid || pid <= 0)) return 1;
   if (!strcmp(verb, "status")) return puts(recording ? "recording" : "idle"), 0;
   int start = !strcmp(verb, "start"), toggle = !strcmp(verb, "toggle"), cancel = !strcmp(verb, "cancel");
   if ((!start && !toggle && !cancel && strcmp(verb, "stop")) || ((start || toggle) && argc < 3)) {
@@ -378,11 +364,12 @@ int main(int argc, char **argv) {
   if (recording && start) return 0;
   if (recording) return kill(pid, cancel ? SIGTERM : SIGINT) || flock(Lock, LOCK_EX);   // back once a new recording can start
   if (!start && !toggle) return 0;
-  if (access(model("speech.gguf"), R_OK)) { fprintf(stderr, "dictate: %s: %s\n", model("speech.gguf"), strerror(errno)); return 1; }
+  if (access(model(SPEECH, "speech.gguf"), R_OK)) { fprintf(stderr, "dictate: %s: %s\n", model(SPEECH, "speech.gguf"), strerror(errno)); return 1; }
   sigset_t both;
   sigemptyset(&both); sigaddset(&both, SIGINT); sigaddset(&both, SIGTERM);
   sigprocmask(SIG_BLOCK, &both, NULL);                   // a stop that comes at once waits until the recorder runs
-  if ((pid = fork())) return pwrite(Lock, &pid, sizeof pid, 0) != sizeof pid;
+  if ((pid = fork()) < 0) return perror("dictate"), 1;
+  if (pid) return pwrite(Lock, &pid, sizeof pid, 0) != sizeof pid;
   setsid();
   record(argv + 2);
 }
