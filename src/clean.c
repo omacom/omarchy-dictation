@@ -276,7 +276,7 @@ int is_english(const char *text) {
 }
 
 // "Monday, Tuesday, Wednesday." and "one two three" are lists, which the model takes for corrections in English. "Monday, no, Tuesday." is one.
-static int in_list(const Word *w) {
+static int in_list(const Word *w, int last) {
   static const char *asides = " no nope nah wait sorry actually rather well okay yeah yes hmm umm like then but and ",
     *count = " one two three four five six seven eight nine ten eleven twelve ";
   char all[128] = " ";
@@ -288,7 +288,7 @@ static int in_list(const Word *w) {
     if (n < 3 || n > 32 || word != w[i].s || same(&w[i], &w[(i + 1) % 3])) return 0;
     sprintf(aside, " %.*s ", n, word);
     if (strcasestr(asides, aside)) return 0;
-    commas &= i < 2 ? word[n] == ',' : w[i].n > n;
+    commas &= i < 2 ? word[n] == ',' : last || w[i].n > n;
   }
   return commas || strcasestr(count, all);
 }
@@ -324,7 +324,7 @@ const char *clean(const char *in, int before, int *until, int hold) {
     score(w, from, to); from = to;
   }
   int english = is_english(in);
-  for (int i = 0; english && i + 2 < n; i++) if (in_list(w + i)) w[i].keep = w[i + 1].keep = w[i + 2].keep = 1;
+  for (int i = 0; english && i + 2 < n; i++) if (in_list(w + i, i + 3 == n)) w[i].keep = w[i + 1].keep = w[i + 2].keep = 1;
   int b = 0;                                           // the last word typed before
   while (b + 1 < n && w[b + 1].s < in + before) b++;
   if (before && w[b].keep < H->threshold) {            // should have gone: don't type the words that replace it when they are the same

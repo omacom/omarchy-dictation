@@ -70,6 +70,8 @@ if [[ -n ${1:-} ]]; then
   check 'Testing one, two, three.' 'Testing one, two, three.' "$1"
   check 'Testing one, two three.' 'Testing one, two three.' "$1"
   check "I'm free Monday, Tuesday, Wednesday." "I'm free Monday, Tuesday, Wednesday." "$1"
+  check "I'm free Monday, Tuesday, Wednesday" "I'm free Monday, Tuesday, Wednesday" "$1"
+  check 'Monday, Tuesday, Wednesday.' 'Monday, Tuesday, Wednesday.' "$1"
   check "I'm free Monday, no, Wednesday." "I'm free Wednesday." "$1"
   check 'Move the stand-up to 10 30 a.m. on Tuesday.' 'Move the stand-up to 10:30 AM on Tuesday.' "$1"
   check 'Ähm, der Termin ist am fünften, ach nee, am sechsten Mai.' 'Der Termin ist am sechsten Mai.' "$1"
