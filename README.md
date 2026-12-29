@@ -24,8 +24,14 @@ The models load while you speak, and the program is gone once the text is delive
 
 | Variable | |
 | --- | --- |
-| `DICTATE_LIVE=1` | Run the command at every pause instead of once at the end. It gets more words wrong (6.5% instead of 6.0%), because it can't take back what it already typed when you correct yourself. |
+| `DICTATE_LIVE=1` | Type as you speak: run the command at every pause with what came since the last one, instead of once at the end. |
 | `DICTATE_MODELS=dir` | Where `speech.gguf` and `cleanup.bin` are, instead of `/usr/share/omarchy-dictation`. |
+
+### Typing as you speak
+
+With `DICTATE_LIVE=1` the text appears whenever you pause for 0.7 seconds. The last piece is heard again together with the next one, so a pause in the middle of a sentence doesn't end it, and its punctuation waits until you go on or stop.
+
+It can't take back what it has typed. So it holds back the last two words, in case you correct yourself, until you go on or have been quiet for two seconds. It gets 6.2% of words wrong, against 6.0% when everything comes at the end.
 
 ## Your own words
 

@@ -175,6 +175,30 @@ static void capitalize(char *s) {
   *s = n == 1 ? c : (0xF00 >> n) | c;
 }
 
+// The next word from *t on, up to its last letter or digit. Moves *t there; 0 when there is none.
+int next_word(const char **t, const char **word) {
+  static const char *marks = "….,;:!?\"'()-。、！？，；：؟،؛“”‘’«»";
+  const char *end = NULL;
+  for (const char *c = *t; *c;) {
+    int n = 1, mark = isspace((uint8_t)*c);
+    if (end && mark) break;
+    while ((c[n] & 0xC0) == 0x80) n++;
+    for (const char *m = marks; !mark && *m; m++) mark = !strncmp(m, c, n) && (*m & 0xC0) != 0x80;
+    if (end && alone(c)) break;
+    if (!mark && !end) *word = c;
+    if (!mark) *t = end = c + n;
+    if (!mark && alone(c)) break;
+    c += n;
+  }
+  return end ? end - *word : 0;
+}
+
+static int same(const Word *a, const Word *b) {
+  const char *s = a->s, *t = b->s, *x, *y;
+  int n = next_word(&s, &x);
+  return n && n == next_word(&t, &y) && !strncasecmp(x, y, n);
+}
+
 static void score(Word *w, int from, int to) {         // fills w[from..to).keep; words must fit MAXTOK
   int id[MAXTOK], first[MAXTOK], n = 1;
   id[0] = OPEN;
@@ -212,11 +236,18 @@ int clean_load(const char *path) {
   return 1;
 }
 
-const char *clean(const char *in) {
+static const char *part(const char *in, int before, int to) {
+  static char *out;
+  free(out);
+  return out = strndup(in + before, to > before ? to - before : 0);
+}
+
+// Leaves out the first bytes, which were typed before, and what comes after *until. Sets that to the end of the last word it kept.
+const char *clean(const char *in, int before, int *until) {
   static Word w[MAXTEXT / 2];
   static char out[2 * MAXTEXT];
   int n = 0, kept = 0;
-  if (!H || strlen(in) > MAXTEXT) return in;
+  if (!H || strlen(in) > MAXTEXT) return part(in, before, *until);
   for (const char *c = in; *c;) {
     while (isspace((uint8_t)*c)) c++;
     if (!*c) break;
@@ -231,20 +262,36 @@ const char *clean(const char *in) {
     int id[MAXTOK], t = 2, to = from, stop = 0;
     while (to < n) {
       int k = pieces(w[to].s, w[to].n, id, MAXTOK - 2);
-      if (k < 0) return in;
+      if (k < 0) return part(in, before, *until);
       if (t + k > MAXTOK) break;
       t += k; to++;
       if (closes(&w[to - 1])) stop = to;
     }
     if (to < n && stop > from) to = stop;
-    if (to == from) return in;
+    if (to == from) return part(in, before, *until);
     score(w, from, to); from = to;
   }
-  char *o = out;
+  int b = 0;                                           // the last word typed before
+  while (b + 1 < n && w[b + 1].s < in + before) b++;
+  if (before && w[b].keep < H->threshold) {            // should have gone: don't type the words that replace it when they are the same
+    int next = b + 1, m = b + 1;
+    while (next < n && w[next].keep < H->threshold) next++;
+    for (int k; m; m--) {
+      for (k = 0; k < m && next + k < n && same(&w[b + 1 - m + k], &w[next + k]); k++);
+      if (k == m) break;
+    }
+    const char *t = w[next + m - 1].s, *word;
+    if (m) next_word(&t, &word), before = t - in;
+    else while (b < next) w[b++].keep = 1;             // a correction reads better with its "no" left in
+  }
+  char *o = out, *new = out;
   int start = 1, cut = 0, gap = 0;                     // the next kept word opens a sentence, and follows removed ones
-  for (int i = 0; i < n; i++) {
+  int last_kept = before;
+  for (int i = 0; i < n && w[i].s < in + *until; i++) {
     char last = w[i].s[w[i].n - 1];
+    int old = in + before - w[i].s;                    // bytes of it that were typed before
     gap |= w[i].gap;
+    if (old > 0) new = o;
     if (w[i].keep < H->threshold) {                    // a removed word leaves its full stop behind when a sentence follows
       if (ends(last) && kept && !ends(o[-1]) && (i + 1 == n || capital(w[i + 1].s))) {
         while (o > out && (o[-1] == ',' || o[-1] == ';')) o--;
@@ -256,9 +303,11 @@ const char *clean(const char *in) {
     if (kept && gap) *o++ = ' ';
     memcpy(o, w[i].s, w[i].n);
     if (start && cut && (kept || capital(w[0].s))) capitalize(o);
-    o += w[i].n; kept++; start = ends(last); cut = gap = 0;
+    if (old > 0) new = o + (old < w[i].n ? old : w[i].n);
+    o += w[i].n; kept++; last_kept = w[i].s + w[i].n - in; start = ends(last); cut = gap = 0;
   }
+  if (!kept && in[*until]) return *until = before, "";        // an "um" so far, with more to come
   if (!kept) return in;
-  *o = 0;
-  return out;
+  *o = 0; *until = last_kept;
+  return new;
 }
