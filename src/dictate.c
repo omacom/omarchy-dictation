@@ -234,7 +234,6 @@ static void deliver(char **command, int hold, int end) {
   wait_turn();
   delivered();                                           // the piece before
   if (!(Command = fork())) { signal(SIGINT, SIG_DFL); signal(SIGTERM, SIG_DFL); execvp(*run, run); perror(*run); _exit(127); }
-  if (end) delivered();
 }
 
 static int quieter(const void *a, const void *b) { return (*(float *)a > *(float *)b) - (*(float *)a < *(float *)b); }
@@ -262,7 +261,7 @@ static double seconds(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, 
 // Reads sound until it ends. Long dictations are transcribed at pauses along the way, so there is little left to do at the end.
 static void listen_to(int fd, char **command) {
   const char *set = getenv("DICTATE_LIVE");
-  int live = set && !strcmp(set, "1"), least = live ? 3 * RATE : 16 * RATE, pause = RATE / 2;
+  int live = set && !strcmp(set, "1"), least = live ? RATE : 16 * RATE, pause = RATE / 2;
   size_t size = 1 << 20, used = 0;                       // bytes
   int from = 0, at = 0, quiet = 0;                       // samples: the untranscribed part, how far we looked, the pause so far
   int start = 0, still = 0, noise = 0, next = 0;         // and for live typing: what to hear again, the quiet and loud frames after that, and when
@@ -345,6 +344,7 @@ static void record(char **command) {
 
   if (!load()) { kill(Recorder, SIGTERM); exit(1); }
   listen_to(pipe[0], command);
+  delivered();
   close(Turn);
   if (HasNpu) pthread_join(Npu, NULL);                   // the first time, it is still being prepared for the next dictation
   exit(0);
