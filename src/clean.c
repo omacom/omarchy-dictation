@@ -90,13 +90,6 @@ static int find(const char *s, int n) {
     if (!strncmp(Piece[Hash[i]], s, n) && !Piece[Hash[i]][n]) return Hash[i];
   return -1;
 }
-// Whether the word is common enough to have a piece of its own, with or without its capitals.
-int everyday(const char *word, int n) {
-  char low[64];
-  if (!H || n >= (int)sizeof low) return 1;
-  for (int i = 0; i < n; i++) low[i] = tolower((uint8_t)word[i]);
-  return find(word, n) >= 0 || find(low, n) >= 0;
-}
 // The longest piece that fits, again and again; "##" marks one inside a word. -1 when there is no room.
 static int pieces(const char *word, int n, int *id, int room) {
   char t[66] = "##";
@@ -174,13 +167,25 @@ static int letter(const char *s, wint_t *c) {          // the first letter, and 
   return n;
 }
 static int capital(const char *s) { wint_t c; letter(s, &c); return iswupper_l(c, Unicode); }
-static void capitalize(char *s) {
+static int recase(char *s, wint_t (*to)(wint_t, locale_t)) {      // the first letter; returns its length
   wint_t c;
   int n = letter(s, &c);
-  c = towupper_l(c, Unicode);
-  if (n != (c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4)) return;
+  c = to(c, Unicode);
+  if (n != (c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4)) return n;
   for (int i = n - 1; i > 0; i--, c >>= 6) s[i] = 0x80 | (c & 0x3F);
   *s = n == 1 ? c : (0xF00 >> n) | c;
+  return n;
+}
+static void capitalize(char *s) { recase(s, towupper_l); }
+
+// Whether a word is common enough to have a piece of its own, with or without its capitals. name: whether it has any.
+int everyday(const char *word, int n, int *name) {
+  char low[65];
+  if (!H || n >= (int)sizeof low) return 1;
+  memcpy(low, word, n); low[n] = 0;
+  for (char *c = low; *c;) c += recase(c, towlower_l);
+  if (name) *name = memcmp(low, word, n) != 0;
+  return find(word, n) >= 0 || find(low, n) >= 0;
 }
 
 // The next word from *t on, up to its last letter or digit. Moves *t there; 0 when there is none.

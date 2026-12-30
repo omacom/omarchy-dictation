@@ -75,9 +75,9 @@ static void read_window(void) {                          // once all of it is th
   while ((got = read(fileno(Window), text + used, sizeof text - 1 - used)) > 0) used += got;
   if (got < 0) return;
   for (int n; (n = next_word(&t, &word));) {             // names are the words with a capital that aren't everyday words
-    int capital = 0, letters = 1;
-    for (int i = 0; i < n; i++) capital |= isupper((uint8_t)word[i]), letters &= !isascii((uint8_t)word[i]) || isalpha((uint8_t)word[i]);
-    if (n > 3 && capital && letters && !everyday(word, n)) add_word(word, n);
+    int letters = 1;
+    for (int i = 0; i < n; i++) letters &= !isascii((uint8_t)word[i]) || isalpha((uint8_t)word[i]);
+    if (n > 3 && letters) add_name(word, n, everyday);
   }
   pclose(Window);
   Window = NULL;

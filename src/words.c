@@ -13,7 +13,8 @@
 enum { LONGEST = 64, MOST = 1024, TRIES = 4 };           // a try takes the speech model about as long as three spoken words
 static const float ALIKE = .35f;                         // the most a word may differ, as a share of its length
 static char **Words;
-static int Count;
+static int Count, Listed;                                // the words the user listed come first
+static int (*Common)(const char *, int, int *);
 
 static int letter(char c) { return !isascii((uint8_t)c) || isalnum((uint8_t)c); }
 
@@ -69,7 +70,8 @@ static int look(const char *text, struct guess *found, int most) {
       char heard[LONGEST], word[LONGEST];
       int n = squash(text + at, end - at, heard);
       struct guess best = {at, end, -1, ALIKE};
-      for (int w = 0; w < Count; w++) {
+      int usable = !words && Common && Common(text + at, end - at, NULL) ? Listed : Count;       // only the user's own replace a common word
+      for (int w = 0; w < usable; w++) {
         int m = squash(Words[w], strlen(Words[w]), word);
         if (abs(n - m) > ALIKE * (n > m ? n : m)) continue;
         float off = distance(heard, n, word, m) / (n > m ? n : m);
@@ -106,7 +108,7 @@ static const char *revise(const char *text, float (*score)(const char *, void *)
   return strcmp(now, text) ? now : NULL;
 }
 
-void add_word(const char *word, int n) {
+static void add_word(const char *word, int n) {
   if (n < 2 || n >= LONGEST || Count == MOST) return;
   for (int i = 0; i < Count; i++) if (!strncmp(Words[i], word, n) && !Words[i][n]) return;
   Words = realloc(Words, sizeof *Words * (Count + 1));
@@ -127,4 +129,11 @@ void load_words(void) {
   }
   free(line);
   fclose(f);
+  Listed = Count;
+}
+
+void add_name(const char *word, int n, int (*common)(const char *, int, int *)) {
+  int name;
+  Common = common;
+  if (!common(word, n, &name) && name) add_word(word, n);
 }
