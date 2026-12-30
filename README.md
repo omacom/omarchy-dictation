@@ -48,7 +48,7 @@ When something in the transcript looks like one of them, the speech model says w
 
 ### Names in the window
 
-With `DICTATE_WINDOW` set to a command that prints the text of the window you dictate into, the names in it are treated like your own words for that dictation. Names are words with a capital that aren't everyday words, and they never replace an everyday word. The command runs while you speak, and isn't waited for if it hasn't finished by the time you stop. Of 540 synthetic sentences with a rare name or term, 464 had it right when it was in the window; without, 306 did. With 180 names that weren't said in the window, 19 of 941 other recordings changed, and as many words were wrong as before.
+With `DICTATE_WINDOW` set to a command that prints the text of the window you dictate into, the names in it are treated like your own words for that dictation. Names are words with a capital that aren't everyday words, and they never replace an everyday word. The command runs while you speak, and isn't waited for if it hasn't finished by the time you stop. Of 540 synthetic sentences with a rare name or term, 464 had it right when it was in the window; without, 306 did. With 180 names in the window, 15 of 941 other recordings changed, 13 of them to the name that was said, and as many words were wrong as before.
 
 ## Languages
 
