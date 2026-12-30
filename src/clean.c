@@ -275,22 +275,27 @@ int is_english(const char *text) {
   return balance > 0;
 }
 
+static int aside(const Word *w) {                      // may take back the word before
+  static const char *asides = " no nope nah wait sorry actually rather well okay yeah yes hmm uh uhm um umm er i like then but and ";
+  const char *t = w->s, *word;
+  char spaced[40];
+  int n = next_word(&t, &word);
+  snprintf(spaced, sizeof spaced, " %.*s ", n, word);
+  return n && strcasestr(asides, spaced);
+}
+
 // "Monday, Tuesday, Wednesday." and "one two three" are lists, which the model takes for corrections in English. "Monday, no, Tuesday." is one.
 static int in_list(const Word *w, int last) {
-  static const char *asides = " no nope nah wait sorry actually rather well okay yeah yes hmm umm like then but and ",
-    *count = " one two three four five six seven eight nine ten eleven twelve ";
   char all[128] = " ";
   int commas = 1;
   for (int i = 0; i < 3; i++) {
     const char *t = w[i].s, *word;
-    char *aside = all + strlen(all) - 1;
     int n = next_word(&t, &word);
-    if (n < 3 || n > 32 || word != w[i].s || same(&w[i], &w[(i + 1) % 3])) return 0;
-    sprintf(aside, " %.*s ", n, word);
-    if (strcasestr(asides, aside)) return 0;
+    if (n < 3 || n > 32 || word != w[i].s || aside(&w[i]) || same(&w[i], &w[(i + 1) % 3])) return 0;
+    sprintf(all + strlen(all), "%.*s ", n, word);
     commas &= i < 2 ? word[n] == ',' : last || w[i].n > n;
   }
-  return commas || strcasestr(count, all);
+  return commas || strcasestr(" one two three four five six seven eight nine ten eleven twelve ", all);
 }
 
 // Leaves out the first bytes, which were typed before, and what comes after *until. Sets that to the end of the last word it kept.
@@ -324,7 +329,10 @@ const char *clean(const char *in, int before, int *until, int hold) {
     score(w, from, to); from = to;
   }
   int english = is_english(in);
-  for (int i = 0; english && i + 2 < n; i++) if (in_list(w + i, i + 3 == n)) w[i].keep = w[i + 1].keep = w[i + 2].keep = 1;
+  for (int i = 0; english && i + 2 < n; i++) if (in_list(w + i, i + 3 == n)) {
+    w[i].keep = w[i + 1].keep = 1;
+    if (i + 3 == n || !aside(&w[i + 3])) w[i + 2].keep = 1;
+  }
   int b = 0;                                           // the last word typed before
   while (b + 1 < n && w[b + 1].s < in + before) b++;
   if (before && w[b].keep < H->threshold) {            // should have gone: don't type the words that replace it when they are the same
