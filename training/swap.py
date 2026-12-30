@@ -22,7 +22,7 @@ for t in R.tensors:
     if not h: un.append((t.name,ty,list(map(int,t.shape))))
 used={h[0] for h in M.values() if h};print("gguf tensors",len(M),"paired",sum(map(bool,M.values())),"| not in gguf:",[k for k in S if k not in used][:12],len(set(S)-used));print("unpaired:",un[:20],len(un))
 if len(sys.argv)>4:
-    N=load_file(sys.argv[3]);shutil.copy(g,sys.argv[4]);W=GGUFReader(sys.argv[4],"r+");c=0
+    N={(k if k in S else k.removeprefix("model.")):t for k,t in load_file(sys.argv[3]).items()};shutil.copy(g,sys.argv[4]);W=GGUFReader(sys.argv[4],"r+");c=0
     for t in W.tensors:
         if M[t.name]:
             k,f=M[t.name];b=enc(dict(forms(N[k]))[f],t.tensor_type.name);v=np.frombuffer(b,dtype=t.data.dtype).reshape(t.data.shape);c+=not np.array_equal(v,t.data);t.data[...]=v

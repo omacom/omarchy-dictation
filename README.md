@@ -89,11 +89,13 @@ Share of words wrong after both steps, on English clips kept out of training:
 
 | Clips | Words wrong |
 | --- | --- |
-| Real people talking (351) | 4.1% |
-| Clean dictation (115) | 1.2% |
-| Dictation with "um"s and corrections (103) | 4.2% |
-| Other people talking in the background (50) | 9.3% |
-| Noise (50) | 3.0% |
+| Real people talking (351) | 3.8% |
+| Clean dictation (115) | 1.3% |
+| Dictation with "um"s and corrections (103) | 4.4% |
+| Other people talking in the background (50) | 8.2% |
+| Noise (50) | 2.9% |
+
+When someone nearby keeps talking for three seconds after you, 5.7% of the words are wrong or theirs, on 200 other clips.
 
 Most of the dictation clips are read by a synthetic voice from the same family (Kokoro) as some of the training speech, though not by the same voices. We had seen about 25 of the test sentences before finishing.
 
@@ -105,9 +107,9 @@ Speech models misspell "Omarchy", so `src/names.c` corrects what they write inst
 
 ## How the models were made
 
-The tuned speech weights are averaged with the original (60/40) and quantized to 4 bits, with a few tensors at 6. The cleanup model is an 8-bit [XLM-RoBERTa base](https://huggingface.co/FacebookAI/xlm-roberta-base) (MIT) that marks each word keep or delete. It has only the 57,000 word pieces our languages use, instead of 250,000.
+The speech model is tuned twice, first for noise and then for other people talking nearby, and averaged with what it was before each time. It is quantized to 4 bits, with a few tensors at 6. The cleanup model is an 8-bit [XLM-RoBERTa base](https://huggingface.co/FacebookAI/xlm-roberta-base) (MIT) that marks each word keep or delete. It has only the 57,000 word pieces our languages use, instead of 250,000.
 
-- Speech: [LibriSpeech](https://huggingface.co/datasets/openslr/librispeech_asr) (CC BY 4.0), [DisfluencySpeech](https://huggingface.co/datasets/amaai-lab/DisfluencySpeech) (Apache 2.0) and speech made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). The labels are what the original model writes for the clean recording.
+- Speech: [LibriSpeech](https://huggingface.co/datasets/openslr/librispeech_asr) (CC BY 4.0), [DisfluencySpeech](https://huggingface.co/datasets/amaai-lab/DisfluencySpeech) (Apache 2.0) and speech made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). The second time LibriSpeech, [FLEURS](https://huggingface.co/datasets/google/fleurs) (CC BY 4.0) and [YODAS](https://huggingface.co/datasets/espnet/yodas1.1) (CC BY 4.0). The labels are what the model writes for the clean recording.
 - Cleanup: DisfluencySpeech, [halo-dictation-cleanup-data](https://huggingface.co/datasets/hemlo231/halo-dictation-cleanup-data) (Apache 2.0), the rows of [dictation-disfluency-english](https://huggingface.co/datasets/addyo07/dictation-disfluency-english) marked Apache 2.0, CC0, public domain or synthetic, and sentences written by Qwen4. A larger DeBERTa-v3 model trained on the same data was its teacher in English. For the other languages, sentences written by Qwen4 and from [Common Voice](https://github.com/common-voice/common-voice) (CC0), with the hesitations and corrections added by rule. The scripts are in [training](training).
 
 ## License
