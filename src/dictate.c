@@ -28,6 +28,7 @@ enum { RATE = 16000, FRAME = RATE / 100 * 3, LONGEST = RATE * 60 * 30 };
 static struct transcribe_session *Speech;
 static volatile sig_atomic_t Signal;
 static pid_t Recorder;
+static FILE *Window;                                     // a command that prints the text of the window dictated into
 static char *Raw;                                        // heard, not yet delivered
 static char *Heard;                                      // Raw at the pause before
 static char *Before;                                     // Raw the time before
@@ -54,6 +55,8 @@ static void *load_npu(void *library) {
 }
 
 static int load(void) {
+  const char *window = getenv("DICTATE_WINDOW");
+  if (window && (Window = popen(window, "re")) && Recorder) fcntl(fileno(Window), F_SETFL, O_NONBLOCK);
   Raw = calloc(1, 1); Said = calloc(1, 1); Heard = calloc(1, 1); Before = calloc(1, 1);
   if (!(Speech = speech_open(model(SPEECH, "speech.gguf")))) return 0;
   clean_load(model(MODELS, "cleanup.bin"));
@@ -61,6 +64,24 @@ static int load(void) {
   void *library = access("/dev/accel/accel0", R_OK) ? NULL : dlopen("dictate-npu.so", RTLD_NOW);
   HasNpu = library && !pthread_create(&Npu, NULL, load_npu, library);    // the processor does the work until it's ready
   return 1;
+}
+
+static void read_window(void) {                          // once all of it is there
+  static char text[1 << 16];
+  static int used;
+  const char *t = text, *word;
+  ssize_t got;
+  if (!Window) return;
+  while ((got = read(fileno(Window), text + used, sizeof text - 1 - used)) > 0) used += got;
+  if (got < 0) return;
+  if (used == sizeof text - 1) while (used && !isspace((uint8_t)text[--used])) text[used] = 0;      // no half a name when it doesn't fit
+  for (int n; (n = next_word(&t, &word));) {             // names are the words with a capital that aren't everyday words
+    int letters = 1;
+    for (int i = 0; i < n; i++) letters &= !isascii((uint8_t)word[i]) || isalpha((uint8_t)word[i]);
+    if (n > 3 && letters) add_name(word, n, everyday);
+  }
+  pclose(Window);
+  Window = NULL;
 }
 
 static int runtime(const char *name) {
@@ -92,6 +113,7 @@ static float loudness(const int16_t *s) {                 // of one frame, from 
 // Adds what the model hears to Raw. Pauses are shortened first, as it takes a long one for the end of a sentence.
 static void transcribe(const int16_t *sound, int samples) {
   struct transcribe_run_params p;
+  read_window();
   float *f = malloc(sizeof *f * samples), loudest = 0;
   int n = 0;
   for (int i = 0; i + FRAME <= samples; i += FRAME) loudest = fmaxf(loudest, loudness(sound + i));

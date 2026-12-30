@@ -167,13 +167,25 @@ static int letter(const char *s, wint_t *c) {          // the first letter, and 
   return n;
 }
 static int capital(const char *s) { wint_t c; letter(s, &c); return iswupper_l(c, Unicode); }
-static void capitalize(char *s) {
+static int recase(char *s, wint_t (*to)(wint_t, locale_t)) {      // the first letter; returns its length
   wint_t c;
   int n = letter(s, &c);
-  c = towupper_l(c, Unicode);
-  if (n != (c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4)) return;
+  c = to(c, Unicode);
+  if (n != (c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4)) return n;
   for (int i = n - 1; i > 0; i--, c >>= 6) s[i] = 0x80 | (c & 0x3F);
   *s = n == 1 ? c : (0xF00 >> n) | c;
+  return n;
+}
+static void capitalize(char *s) { recase(s, towupper_l); }
+
+// Whether a word is common enough to have a piece of its own, with or without its capitals. name: whether it has any.
+int everyday(const char *word, int n, int *name) {
+  char low[65];
+  if (!H || n >= (int)sizeof low) return 1;
+  memcpy(low, word, n); low[n] = 0;
+  for (char *c = low; *c;) c += recase(c, towlower_l);
+  if (name) *name = memcmp(low, word, n) != 0;
+  return find(word, n) >= 0 || find(low, n) >= 0;
 }
 
 // The next word from *t on, up to its last letter or digit. Moves *t there; 0 when there is none.
