@@ -25,5 +25,10 @@ Then the model for all fourteen languages, with the scripts in `languages/`, `se
 1. `speak.py` makes speech with many numbers in it, so the tuned model keeps writing digits.
 2. `noiseft.py 1500 runs/speech 4e-6` tunes the model for 25 minutes on speech mixed with other voices and noise.
 3. `blend.py original.safetensors runs/speech/model.safetensors 0.6 blended.safetensors` averages it with the original.
-4. `swap.py` puts the weights into the BF16 GGUF from [handy-computer/cohere-transcribe-2.0-nano-gguf](https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf). `transcribe-quantize` from transcribe.cpp then makes a Q4_K_M and a Q6_K version, and `mix.py` combines the two into one that Voxtype can read.
-5. `npu.py original speech.safetensors speech-npu.xml` turns the encoder into the network Intel NPUs run. It also needs `openvino` and `nncf`.
+4. The scripts in `voices/` teach it not to write down other people nearby, in all fourteen languages:
+   1. `yodas.py en=4 fr=4 …` fetches everyday speech, about 40 hours of each language, and `store.py fleurs` and `store.py ls` do the same with FLEURS and LibriSpeech from `data/`.
+   2. `label.py blended.safetensors` has the model write down all of it.
+   3. `train.py blended.safetensors tuned 3000 6e-6` mixes one to seven other voices into most recordings, before and after the speaker too, and trains the model to write what it wrote without them.
+   4. `blend.py` averages the result with `blended.safetensors`, half of each.
+5. `swap.py` puts the weights into the BF16 GGUF from [handy-computer/cohere-transcribe-2.0-nano-gguf](https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf). `transcribe-quantize` from transcribe.cpp then makes a Q4_K_M and a Q6_K version, and `mix.py` combines the two into one.
+6. `npu.py original speech.safetensors speech-npu.xml` turns the encoder into the network Intel NPUs run. It also needs `openvino` and `nncf`.
