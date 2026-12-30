@@ -25,6 +25,7 @@ The models load while you speak, and the program is gone once the text is delive
 | Variable | |
 | --- | --- |
 | `DICTATE_LIVE=1` | Type as you speak: run the command again and again with what came since the last time, instead of once at the end. |
+| `DICTATE_WINDOW=command` | Get the names in the window you dictate into right. The command prints the window's text. |
 | `DICTATE_MODELS=dir` | Where all the models are, instead of where the build put them. |
 
 ### Typing as you speak
@@ -44,6 +45,10 @@ Poughkeepsie
 ```
 
 When something in the transcript looks like one of them, the speech model says whether your word fits the sound too. With such a list, 323 of 360 synthetic sentences with a rare name or term had it right; without it, 212 did. It costs 30 to 40 ms and hardly touches anything else: with 180 words listed, 19 of 941 other recordings changed, and the share of words wrong went from 6.0% to 5.9%. A common word that sounds like yours can still turn into it ("roof" became "Ruff"), so list only what you use. It works in languages written with spaces, so not in Chinese or Japanese.
+
+### Names in the window
+
+With `DICTATE_WINDOW` set to a command that prints the text of the window you dictate into, the names in it are treated like your own words for that dictation. Names are words with a capital that aren't everyday words. The command runs while you speak, and what it hasn't printed by the time you stop isn't waited for. Of 540 synthetic sentences with a rare name or term, 469 had it right when it was in the window; without, 306 did. With 180 names that weren't said in the window, 19 of 941 other recordings changed, and as many words were wrong as before.
 
 ## Languages
 

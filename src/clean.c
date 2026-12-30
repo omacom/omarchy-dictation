@@ -90,6 +90,13 @@ static int find(const char *s, int n) {
     if (!strncmp(Piece[Hash[i]], s, n) && !Piece[Hash[i]][n]) return Hash[i];
   return -1;
 }
+// Whether the word is common enough to have a piece of its own, with or without its capitals.
+int everyday(const char *word, int n) {
+  char low[64];
+  if (!H || n >= (int)sizeof low) return 1;
+  for (int i = 0; i < n; i++) low[i] = tolower((uint8_t)word[i]);
+  return find(word, n) >= 0 || find(low, n) >= 0;
+}
 // The longest piece that fits, again and again; "##" marks one inside a word. -1 when there is no room.
 static int pieces(const char *word, int n, int *id, int room) {
   char t[66] = "##";

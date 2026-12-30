@@ -106,6 +106,14 @@ static const char *revise(const char *text, float (*score)(const char *, void *)
   return strcmp(now, text) ? now : NULL;
 }
 
+void add_word(const char *word, int n) {
+  if (n < 2 || n >= LONGEST || Count == MOST) return;
+  for (int i = 0; i < Count; i++) if (!strncmp(Words[i], word, n) && !Words[i][n]) return;
+  Words = realloc(Words, sizeof *Words * (Count + 1));
+  Words[Count++] = strndup(word, n);
+  transcribe_set_reviser(revise);
+}
+
 void load_words(void) {
   const char *dir = getenv("XDG_CONFIG_HOME");
   char path[4096], *line = NULL;
@@ -113,13 +121,10 @@ void load_words(void) {
   snprintf(path, sizeof path, "%s%s/omarchy-dictation/words", dir ? dir : getenv("HOME"), dir ? "" : "/.config");
   FILE *f = fopen(path, "r");
   if (!f) return;
-  for (ssize_t n; (n = getline(&line, &room, f)) > 0 && Count < MOST;) {
-    while (n && isspace((uint8_t)line[n - 1])) line[--n] = 0;
-    if (n < 2 || n >= LONGEST || *line == '#') continue;
-    Words = realloc(Words, sizeof *Words * (Count + 1));
-    Words[Count++] = strdup(line);
+  for (ssize_t n; (n = getline(&line, &room, f)) > 0;) {
+    while (n && isspace((uint8_t)line[n - 1])) n--;
+    if (*line != '#') add_word(line, n);
   }
   free(line);
   fclose(f);
-  if (Count) transcribe_set_reviser(revise);
 }
