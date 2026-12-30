@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from model import load, write
 P, M = load(sys.argv[1]); random.seed(7); R = []
 for f in sorted(glob.glob("prep/y-??.jsonl")) + ["prep/fleurs.jsonl", "prep/ls.jsonl"]:
-    r = [json.loads(x) | dict(k=f[5:-6]) for x in open(f)]; R += random.sample(r, 22000) if "/ls." in f else r
+    r = [json.loads(x) | dict(k=f[5:-6]) for x in open(f)]; R += random.sample(r, min(len(r), 22000)) if "/ls." in f else r
 A = {k: np.memmap(f"prep/{k}.i16", "int16", "r") for k in {r["k"] for r in R}}; R.sort(key=lambda r: -r["n"]); B = []; i = good = 0
 while i < len(R): n = min(96, max(16, int(700 * 16000 / R[i]["n"]))); B.append(R[i:i + n]); i += n
 get = lambda b: [A[r["k"]][r["at"]:r["at"] + r["n"]].astype("f4") / 32768 for r in b]

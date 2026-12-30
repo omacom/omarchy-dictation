@@ -1,4 +1,4 @@
-"""The speech model: load it from the published name or from a file or folder of weights, and write down recordings with it"""
+"""The speech model: load it from a file or folder of weights, and write down recordings with it"""
 import os, torch
 from transformers import AutoConfig, AutoModelForSpeechSeq2Seq, AutoProcessor
 NAME = "CohereLabs/cohere-transcribe-2.0-nano"

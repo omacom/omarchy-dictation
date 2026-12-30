@@ -32,6 +32,7 @@ def one(job):
     for q in V.values(): flush(q)
     A.close(); J.close(); print(l, i, f"{at / 57.6e6:.1f} h", flush=True)
 if __name__ == "__main__":
+    os.makedirs("prep", exist_ok=True)
     J = [(l, i) for i in range(20) for l, n in (a.split("=") for a in sys.argv[1:]) if i < int(n)]
     with ProcessPoolExecutor(14) as x: list(x.map(one, J))
     for l in {a.split("=")[0] for a in sys.argv[1:]}:

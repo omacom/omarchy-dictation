@@ -38,7 +38,7 @@ def ls(f):
 
 if __name__ == "__main__":
     k = sys.argv[1]
-    jobs = dict(fleurs=list(LANG), ls=sorted(glob.glob("data/ls/**/*.parquet", recursive=True)))[k]
+    jobs = dict(fleurs=list(LANG), ls=sorted(glob.glob("data/ls/**/train*/*.parquet", recursive=True)))[k]
     at = 0
     with ProcessPoolExecutor(7) as x, open(f"prep/{k}.i16", "wb") as A, open(f"prep/{k}.jsonl", "w") as J:
         for part in x.map(globals()[k], jobs):
