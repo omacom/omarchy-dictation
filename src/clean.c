@@ -8,6 +8,7 @@
 #include <math.h>
 #include <omp.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -155,7 +156,7 @@ static int ends(char c) { return c == '.' || c == '?' || c == '!'; }
 static int closes(const Word *w) {                     // ends a sentence in any script
   return ends(w->s[w->n - 1]) || (w->n > 1 && !memcmp(w->s + w->n - 2, "؟", 2)) || (w->n == 3 && (!memcmp(w->s, "。", 3) || !memcmp(w->s, "？", 3) || !memcmp(w->s, "！", 3)));
 }
-static int alone(const char *s) {                      // Chinese and Japanese have no spaces: every character is a word
+int alone(const char *s) {                             // Chinese and Japanese have no spaces: every character is a word
   uint8_t c = *s;
   return ((c >= 0xE3 && c <= 0xE9) || (c == 0xEF && (uint8_t)s[1] >= 0xBC)) && s[1] && s[2];
 }
@@ -248,6 +249,55 @@ static int often_corrected(const Word *w, int i) {     // a number, or a name or
   return i && !closes(&w[i - 1]) && capital(s) && !(*s == 'I' && !isalpha((uint8_t)s[1]));
 }
 
+// The speech model writes fourteen languages and doesn't say which it heard. Text is English when more words speak for it than against it.
+int is_english(const char *text) {
+  static const char *yes = " the and is to of it that you we be are have for with this not at was will can they from what my your i uh so but if or "
+      "by as he she his her our their has had do did does get got go let let there here when where who why how which all "
+      "just like then than out up about into over one two three four five seven eight nine ten eleven twelve thirteen fourteen "
+      "fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred thousand "
+      "first third fourth fifth half dollars dollar gigabytes megabytes percent please thanks thank hello hey hi "
+      "yes yeah okay good new open send call write make meet check use add need want would could should ",
+    *no = " der das und ist nicht ich ein eine zu den mit auf wir sie le les des est et pas je vous nous une pour dans du que qui el "
+      "los las es por para una con del se il che di non sono per della un os uma em com isso het een van dat niet ik je op zijn "
+      "voor w z na nie jest się la de en ";
+  int balance = 0;
+  for (const char *c = text; *c;) {
+    char word[34] = " ";
+    int n = 1, foreign = 0;
+    while (*c && !isalpha((uint8_t)*c) && (uint8_t)*c < 0xC3) c++;
+    for (; isalpha((uint8_t)*c) || (uint8_t)*c >= 0x80; c++) {
+      foreign |= (uint8_t)*c >= 0xC3 && (uint8_t)*c != 0xE2;             // a letter outside ASCII, not a dash or a quote
+      if (n < 32) word[n++] = tolower((uint8_t)*c);
+    }
+    strcpy(word + n, " ");
+    if (n > 1) balance += strstr(yes, word) ? 1 : foreign || strstr(no, word) ? -1 : 0;
+  }
+  return balance > 0;
+}
+
+static int aside(const Word *w) {                      // may take back the word before
+  static const char *asides = " no nope nah wait sorry actually rather well okay yeah yes hmm uh uhm um umm er i like then but and ";
+  const char *t = w->s, *word;
+  char spaced[40];
+  int n = next_word(&t, &word);
+  snprintf(spaced, sizeof spaced, " %.*s ", n, word);
+  return n && strcasestr(asides, spaced);
+}
+
+// "Monday, Tuesday, Wednesday." and "one two three" are lists, which the model takes for corrections in English. "Monday, no, Tuesday." is one.
+static int in_list(const Word *w, int last) {
+  char all[128] = " ";
+  int commas = 1;
+  for (int i = 0; i < 3; i++) {
+    const char *t = w[i].s, *word;
+    int n = next_word(&t, &word);
+    if (n < 3 || n > 32 || word != w[i].s || aside(&w[i]) || same(&w[i], &w[(i + 1) % 3])) return 0;
+    sprintf(all + strlen(all), "%.*s ", n, word);
+    commas &= i < 2 ? word[n] == ',' : last || w[i].n > n;
+  }
+  return commas || strcasestr(" one two three four five six seven eight nine ten eleven twelve ", all);
+}
+
 // Leaves out the first bytes, which were typed before, and what comes after *until. Sets that to the end of the last word it kept.
 // With hold, more is to come: the last eight words stop before one that the next words may still take back.
 const char *clean(const char *in, int before, int *until, int hold) {
@@ -277,6 +327,11 @@ const char *clean(const char *in, int before, int *until, int hold) {
     if (to < n && stop > from) to = stop;
     if (to == from) return part(in, before, *until);
     score(w, from, to); from = to;
+  }
+  int english = is_english(in);
+  for (int i = 0; english && i + 2 < n; i++) if (in_list(w + i, i + 3 == n)) {
+    w[i].keep = w[i + 1].keep = 1;
+    if (i + 3 == n || !aside(&w[i + 3])) w[i + 2].keep = 1;
   }
   int b = 0;                                           // the last word typed before
   while (b + 1 < n && w[b + 1].s < in + before) b++;
