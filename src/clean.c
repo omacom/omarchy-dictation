@@ -2,6 +2,9 @@
 // words, so it never answers, rewrites or invents. Then numbers, times and addresses are written the way people type them.
 // Any problem with the model leaves the words as they were.
 #define _GNU_SOURCE
+#if defined(__aarch64__) && defined(__linux__) && !defined(__ARM_FEATURE_DOTPROD)
+#include <sys/auxv.h>
+#endif
 #include <ctype.h>
 #include <fcntl.h>
 #include <locale.h>
@@ -46,6 +49,11 @@ static void pick_dot(void) {
   if (__builtin_cpu_supports("avx512vnni") && __builtin_cpu_supports("avx512vl")) dot = dot_avx512vnni;
   else if (__builtin_cpu_supports("avxvnni")) dot = dot_avxvnni;
   else if (__builtin_cpu_supports("avx2")) dot = dot_avx2;
+}
+#elif defined(__aarch64__) && defined(HWCAP_ASIMDDP) && !defined(__ARM_FEATURE_DOTPROD)
+__attribute__((target("+dotprod"))) DOT(dot_asimddp)
+static void pick_dot(void) {
+  if (getauxval(AT_HWCAP) & HWCAP_ASIMDDP) dot = dot_asimddp;
 }
 #else
 static void pick_dot(void) {}
