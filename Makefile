@@ -13,12 +13,16 @@ dictation-clean: src/dictation-clean.c $(CLEAN) src/dictate.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ src/dictation-clean.c $(CLEAN) -lm -lpcre2-8
 
 libomarchy-speech.so: src/speech.c src/words.c src/names.c src/dictate.h
-	$(CC) $(CPPFLAGS) $(CFLAGS) -shared -fPIC -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@ src/speech.c src/words.c src/names.c -ltranscribe -lm -lpcre2-8
+	$(CC) $(CPPFLAGS) $(CFLAGS) -DMODELS='"$(MODELS)"' -shared -fPIC -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@ src/speech.c src/words.c src/names.c -ltranscribe -lm -lpcre2-8
 
 test: dictation-clean
 	./test.sh $(CLEANUP)
 
 dictate-npu.so: src/npu.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -shared -fPIC $(LDFLAGS) -o $@ src/npu.c -lopenvino_c
+
+TINYASR ?= ../tinyasr
+dictate-tinyasr.so: src/tinyasr.c $(TINYASR)/target/release/libtinyasr.a
+	$(CC) $(CPPFLAGS) $(CFLAGS) -shared -fPIC -I$(TINYASR)/include $(LDFLAGS) -o $@ src/tinyasr.c $(TINYASR)/target/release/libtinyasr.a -lm -lpthread
 
 .PHONY: all test

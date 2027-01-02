@@ -25,7 +25,7 @@
 #include "dictate.h"
 
 enum { RATE = 16000, FRAME = RATE / 100 * 3, LONGEST = RATE * 60 * 30 };
-static struct transcribe_session *Speech;
+static speech *Speech;
 static volatile sig_atomic_t Signal;
 static pid_t Recorder;
 static FILE *Window;                                     // a command that prints the text of the window dictated into
@@ -34,10 +34,14 @@ static char *Heard;                                      // Raw at the pause bef
 static char *Before;                                     // Raw the time before
 static char *Said;                                       // of a live dictation: what Raw was before it was heard again with more after it
 
+static const char *model_dir(const char *usual) {
+  const char *dir = getenv("DICTATE_MODELS");
+  return dir ? dir : usual;
+}
+
 static const char *model(const char *usual, const char *name) {
   static char path[4096];
-  const char *dir = getenv("DICTATE_MODELS");
-  snprintf(path, sizeof path, "%s/%s", dir ? dir : usual, name);
+  snprintf(path, sizeof path, "%s/%s", model_dir(usual), name);
   return path;
 }
 
@@ -50,7 +54,7 @@ static void *load_npu(void *library) {
   const char *dir = getenv("XDG_CACHE_HOME");
   snprintf(cache, sizeof cache, "%s%s/omarchy-dictation", dir ? dir : getenv("HOME"), dir ? "" : "/.cache");
   snprintf(network, sizeof network, "%s", model(MODELS, "speech-npu.xml"));
-  if (npu_load(network, cache)) transcribe_set_encoder(dlsym(library, "npu_encode"));
+  if (npu_load(network, cache)) speech_set_encoder(Speech, dlsym(library, "npu_encode"));
   return NULL;
 }
 
@@ -58,12 +62,18 @@ static int load(void) {
   const char *window = getenv("DICTATE_WINDOW");
   if (window && (Window = popen(window, "re")) && Recorder) fcntl(fileno(Window), F_SETFL, O_NONBLOCK);
   Raw = calloc(1, 1); Said = calloc(1, 1); Heard = calloc(1, 1); Before = calloc(1, 1);
-  if (!(Speech = speech_open(model(SPEECH, "speech.gguf")))) return 0;
-  clean_load(model(MODELS, "cleanup.bin"));
+  if (!(Speech = speech_open(model(SPEECH, "speech.gguf"), model_dir(MODELS)))) return 0;
+  // cleanup.bin only has vocabulary for the 14 built-in languages; skip it for TinyASR.
+  if (!speech_is_tinyasr(Speech)) clean_load(model(MODELS, "cleanup.bin"));
   load_words();
-  void *library = access("/dev/accel/accel0", R_OK) ? NULL : dlopen("dictate-npu.so", RTLD_NOW);
+  void *library = (speech_is_tinyasr(Speech) || access("/dev/accel/accel0", R_OK)) ? NULL : dlopen("dictate-npu.so", RTLD_NOW);
   HasNpu = library && !pthread_create(&Npu, NULL, load_npu, library);    // the processor does the work until it's ready
   return 1;
+}
+
+static int tinyasr_common(const char *word, int n, int *name) {
+  if (name) *name = has_capital(word, n);
+  return 0;                                              // tinyasr_file_set_context filters common 1-piece words via its BPE vocab
 }
 
 static void read_window(void) {                          // once all of it is there
@@ -78,7 +88,7 @@ static void read_window(void) {                          // once all of it is th
   for (int n; (n = next_word(&t, &word));) {             // names are the words with a capital that aren't everyday words
     int letters = 1;
     for (int i = 0; i < n; i++) letters &= !isascii((uint8_t)word[i]) || isalpha((uint8_t)word[i]);
-    if (n > 3 && letters) add_name(word, n, everyday);
+    if (n > 3 && letters) add_name(word, n, speech_is_tinyasr(Speech) ? tinyasr_common : everyday);
   }
   pclose(Window);
   Window = NULL;
@@ -112,7 +122,6 @@ static float loudness(const int16_t *s) {                 // of one frame, from 
 
 // Adds what the model hears to Raw. Pauses are shortened first, as it takes a long one for the end of a sentence.
 static void transcribe(const int16_t *sound, int samples) {
-  struct transcribe_run_params p;
   read_window();
   float *f = malloc(sizeof *f * samples), loudest = 0;
   int n = 0;
@@ -122,12 +131,9 @@ static void transcribe(const int16_t *sound, int samples) {
     if (quiet > 10) n -= FRAME, memmove(f + n - 4 * FRAME, f + n - 3 * FRAME, sizeof *f * 4 * FRAME);     // 0.3 seconds are left
     for (int j = i; j < i + FRAME && j < samples; j++) f[n++] = sound[j] / 32768.f;
   }
-  transcribe_run_params_init(&p);
-  p.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
-  int status = transcribe_run(Speech, f, n, &p);
+  const char *t = speech_run(Speech, f, n, NULL, words_context(), 1);
   free(f);
-  if (status && status != TRANSCRIBE_ERR_OUTPUT_TRUNCATED) { fprintf(stderr, "dictate: %s\n", transcribe_status_string(status)); return; }
-  const char *t = transcribe_full_text(Speech);
+  if (!t) return;
   while (*t == ' ') t++;
   size_t used = strlen(Raw);
   if (*t) Raw = realloc(Raw, used + strlen(t) + 2), sprintf(Raw + used, "%s%s", used ? " " : "", t);
@@ -348,6 +354,7 @@ int main(int argc, char **argv) {
       listen_to(fd, NULL);
       putchar('\n');
       *Raw = *Said = *Heard = *Before = 0;
+      speech_reset(Speech);
       close(fd);
     }
     return 0;
@@ -365,7 +372,7 @@ int main(int argc, char **argv) {
   if (recording && start) return 0;
   if (recording) return kill(pid, cancel ? SIGTERM : SIGINT) || flock(Lock, LOCK_EX);   // back once a new recording can start
   if (!start && !toggle) return 0;
-  if (access(model(SPEECH, "speech.gguf"), R_OK)) { fprintf(stderr, "dictate: %s: %s\n", model(SPEECH, "speech.gguf"), strerror(errno)); return 1; }
+  if (!speech_available(model(SPEECH, "speech.gguf"), model_dir(MODELS))) return 1;
   sigset_t both;
   sigemptyset(&both); sigaddset(&both, SIGINT); sigaddset(&both, SIGTERM);
   sigprocmask(SIG_BLOCK, &both, NULL);                   // a stop that comes at once waits until the recorder runs

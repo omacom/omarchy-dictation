@@ -178,6 +178,20 @@ static int recase(char *s, wint_t (*to)(wint_t, locale_t)) {      // the first l
 }
 static void capitalize(char *s) { recase(s, towupper_l); }
 
+int has_capital(const char *word, int n) {
+  char buf[65];
+  if (n <= 0 || n >= (int)sizeof buf) return 0;
+  if (!Unicode) Unicode = newlocale(LC_CTYPE_MASK, "C.UTF-8", 0);
+  memcpy(buf, word, (size_t)n); buf[n] = 0;
+  for (const char *p = buf; *p;) {
+    wint_t c;
+    int step = letter(p, &c);
+    if (Unicode ? iswupper_l(c, Unicode) : isupper((unsigned char)*p)) return 1;
+    p += step;
+  }
+  return 0;
+}
+
 // Whether a word is common enough to have a piece of its own, with or without its capitals. name: whether it has any.
 int everyday(const char *word, int n, int *name) {
   char low[65];
@@ -236,7 +250,7 @@ int clean_load(const char *path) {
   if (h == MAP_FAILED || h->magic != 0x324c4344) return 0;
   if (!getenv("OMP_NUM_THREADS") && omp_get_num_procs() > 8) omp_set_num_threads(8);
   pick_dot();
-  if (!(Unicode = newlocale(LC_CTYPE_MASK, "C.UTF-8", 0))) return 0;
+  if (!Unicode && !(Unicode = newlocale(LC_CTYPE_MASK, "C.UTF-8", 0))) return 0;
   H = h;
   const char *p = (const char *)(H + 1);
   Next = (const uint8_t *)p + ((H->vocab_bytes + 3) & ~3);

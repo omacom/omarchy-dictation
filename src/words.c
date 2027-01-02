@@ -137,3 +137,24 @@ void add_name(const char *word, int n, int (*common)(const char *, int, int *)) 
   Common = common;
   if (!common(word, n, &name) && name) add_word(word, n);
 }
+
+const char *words_context(void) {
+  static char *joined;
+  static int built;
+  if (!Count) return NULL;
+  if (joined && built == Count) return joined;
+  size_t total = 1;
+  for (int i = 0; i < Count; i++) total += strlen(Words[i]) + 1;
+  char *buf = realloc(joined, total);
+  if (!buf) return joined;
+  char *p = buf;
+  for (int i = 0; i < Count; i++) {
+    if (i) *p++ = ' ';
+    size_t n = strlen(Words[i]);
+    memcpy(p, Words[i], n);
+    p += n;
+  }
+  *p = 0;
+  built = Count;
+  return joined = buf;
+}

@@ -65,6 +65,14 @@ With `dictate-npu.so` and `speech-npu.xml`/`.bin` (360 MB) installed, the speech
 
 It gets as many words right. AMD's NPU isn't used, because AMD's own numbers for this model there are slower than our processor times.
 
+## TinyASR (optional)
+
+With `dictate-tinyasr.so` installed next to `transcribe.cpp`'s libraries and one or more [TinyASR](https://github.com/dkaraush/tinyasr) `.tzf` language packs (~30 to 38 MB each, plus `silero_vad.onnx` and optional `tinylid.bin`) placed in `MODELS` or `MODELS/tinyasr`, setting `DICTATE_ENGINE=tinyasr` routes `dictate` and `libomarchy-speech.so` through TinyASR instead of Cohere. This adds offline support for 61 more languages (75 total) and runs in ~120 MB of RAM.
+
+Set `DICTATE_LANGUAGE=<code>` to pin a language explicitly, or leave it unset to let `tinylid.bin` pick once per utterance across installed packs (latched for the utterance so `DICTATE_LIVE=1` does not switch mid-sentence). Because `cleanup.bin` only has vocabulary for the 14 built-in languages, cleanup is skipped when `DICTATE_ENGINE=tinyasr`.
+
+On 60 FLEURS test clips each of three languages outside the built-in 14 (without background speech tuning): Russian had 6.6% words wrong, Turkish 6.8%, and Swedish 14.3%. Passing 180 unrelated words from `words` changed 6 of the 180 clips and moved the share of words wrong by 0.1 points or less.
+
 ## Building
 
 It needs PipeWire, PCRE2, a C compiler with OpenMP, and [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) 0.6.0 with [transcribe.patch](transcribe.patch) applied, built with `-DTRANSCRIBE_BUILD_SHARED=ON -DTRANSCRIBE_GGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_NATIVE=OFF`, which picks the fastest code for the processor when it starts.
@@ -73,6 +81,7 @@ It needs PipeWire, PCRE2, a C compiler with OpenMP, and [transcribe.cpp](https:/
 make
 make test CLEANUP=cleanup.bin
 make dictate-npu.so        # needs OpenVINO; goes next to transcribe.cpp's libraries
+make dictate-tinyasr.so TINYASR=../tinyasr  # needs libtinyasr.a built with cargo --release --features c-api
 ```
 
 `MODELS` says where the models will be, `/usr/share/omarchy-dictation` by default, and `SPEECH` where `speech.gguf` is when that is somewhere else.
