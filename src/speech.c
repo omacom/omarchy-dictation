@@ -123,10 +123,25 @@ static void resolve_paths(const char *path, char gguf[4096], char tiny_target[40
   snprintf(tiny_target, 4096, "%s", path);
 }
 
-static enum engine_kind pick_engine(const char *path, char gguf[4096], char tiny_target[4096], int verbose) {
-  resolve_paths(path, gguf, tiny_target);
+static int resolve_tinyasr_target(const char *primary, const char *fallback, const char *lang, char out[4096]) {
+  if (primary && *primary && Tiny.available(primary, lang)) {
+    snprintf(out, 4096, "%s", primary);
+    return 1;
+  }
+  if (fallback && *fallback && (!primary || strcmp(fallback, primary) != 0) && Tiny.available(fallback, lang)) {
+    snprintf(out, 4096, "%s", fallback);
+    return 1;
+  }
+  return 0;
+}
+
+static enum engine_kind pick_engine(const char *path, const char *fallback_dir, char gguf[4096], char tiny_target[4096], int verbose) {
+  char primary_tiny[4096];
+  resolve_paths(path, gguf, primary_tiny);
   if (ends_with(path ? path : "", ".tzf")) {
-    return load_tinyasr_plugin(verbose) && Tiny.available(tiny_target, explicit_language()) ? ENGINE_TINYASR : ENGINE_NONE;
+    return load_tinyasr_plugin(verbose) && resolve_tinyasr_target(primary_tiny, NULL, explicit_language(), tiny_target)
+               ? ENGINE_TINYASR
+               : ENGINE_NONE;
   }
 
   const char *forced = getenv("DICTATE_ENGINE");
@@ -156,8 +171,14 @@ static enum engine_kind pick_engine(const char *path, char gguf[4096], char tiny
 
   if (forced && strcmp(forced, "tinyasr") == 0) {
     if (!load_tinyasr_plugin(verbose)) return ENGINE_NONE;
-    if (!Tiny.available(tiny_target, explicit_language())) {
-      if (verbose) fprintf(stderr, "dictate: no TinyASR model pack and silero_vad.onnx found in %s\n", tiny_target);
+    if (!resolve_tinyasr_target(primary_tiny, fallback_dir, explicit_language(), tiny_target)) {
+      if (verbose) {
+        if (fallback_dir && *fallback_dir && strcmp(fallback_dir, primary_tiny) != 0) {
+          fprintf(stderr, "dictate: no TinyASR model pack and silero_vad.onnx found in %s or %s\n", primary_tiny, fallback_dir);
+        } else {
+          fprintf(stderr, "dictate: no TinyASR model pack and silero_vad.onnx found in %s\n", primary_tiny);
+        }
+      }
       return ENGINE_NONE;
     }
     return ENGINE_TINYASR;
@@ -167,20 +188,30 @@ static enum engine_kind pick_engine(const char *path, char gguf[4096], char tiny
   // otherwise use Cohere if speech.gguf is installed, falling back to TinyASR when speech.gguf is absent.
   char lang_buf[32];
   const char *lang = preferred_language(lang_buf);
-  if (lang && !cohere_supports_lang(lang) && load_tinyasr_plugin(0) && Tiny.available(tiny_target, lang)) {
+  if (lang && !cohere_supports_lang(lang) && load_tinyasr_plugin(0) &&
+      resolve_tinyasr_target(primary_tiny, fallback_dir, lang, tiny_target)) {
     return ENGINE_TINYASR;
   }
   if (cohere_ok) return ENGINE_COHERE;
-  if (load_tinyasr_plugin(0) && Tiny.available(tiny_target, explicit_language())) {
+  if (load_tinyasr_plugin(0) && resolve_tinyasr_target(primary_tiny, fallback_dir, explicit_language(), tiny_target)) {
     return ENGINE_TINYASR;
   }
   return ENGINE_NONE;
 }
 
 #ifndef NO_TRANSCRIBE
+static int TranscribeReady;
+
 static void quiet(transcribe_log_level level, const char *message, void *data) {
   (void)data;
   if (level == TRANSCRIBE_LOG_LEVEL_ERROR) fputs(message, stderr);
+}
+
+static void init_transcribe_backends(void) {
+  if (TranscribeReady) return;
+  transcribe_log_set(quiet, NULL);
+  transcribe_init_backends_default();
+  TranscribeReady = 1;
 }
 
 static int worked(int status, const char *what) {
@@ -196,8 +227,7 @@ static struct transcribe_model_load_params on_processor(void) {
 }
 
 static struct transcribe_session *cohere_open(const char *path) {
-  transcribe_log_set(quiet, NULL);
-  transcribe_init_backends_default();
+  init_transcribe_backends();
   struct transcribe_model_load_params p = on_processor();
   struct transcribe_session_params session;
   transcribe_session_params_init(&session);
@@ -208,14 +238,14 @@ static struct transcribe_session *cohere_open(const char *path) {
 }
 #endif
 
-int speech_available(const char *path) {
+int speech_available(const char *path, const char *fallback_dir) {
   char gguf[4096], tiny_target[4096];
-  return pick_engine(path, gguf, tiny_target, 1) != ENGINE_NONE;
+  return pick_engine(path, fallback_dir, gguf, tiny_target, 1) != ENGINE_NONE;
 }
 
-struct speech *speech_open(const char *path) {
+struct speech *speech_open(const char *path, const char *fallback_dir) {
   char gguf[4096], tiny_target[4096];
-  enum engine_kind kind = pick_engine(path, gguf, tiny_target, 1);
+  enum engine_kind kind = pick_engine(path, fallback_dir, gguf, tiny_target, 1);
   if (kind == ENGINE_NONE) return NULL;
 
   struct speech *s = calloc(1, sizeof *s);
@@ -244,7 +274,7 @@ struct speech *speech_open(const char *path) {
 #endif
 }
 
-const char *speech_transcribe(struct speech *s, const float *pcm, int samples, const char *language) {
+const char *speech_transcribe(struct speech *s, const float *pcm, int samples, const char *language, int allow_truncated) {
   if (!s || !pcm || samples <= 0) return NULL;
   if (s->kind == ENGINE_TINYASR) {
     return Tiny.run(pcm, samples, language, words_context());
@@ -255,12 +285,13 @@ const char *speech_transcribe(struct speech *s, const float *pcm, int samples, c
   p.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
   p.language = language;
   int status = transcribe_run(s->cohere, pcm, samples, &p);
-  if (status && status != TRANSCRIBE_ERR_OUTPUT_TRUNCATED) {
+  if (status && !(allow_truncated && status == TRANSCRIBE_ERR_OUTPUT_TRUNCATED)) {
     fprintf(stderr, "speech: %s\n", transcribe_status_string(status));
     return NULL;
   }
   return transcribe_full_text(s->cohere);
 #else
+  (void)allow_truncated;
   return NULL;
 #endif
 }
@@ -297,8 +328,9 @@ int hear_load(const char *speech, const char *detector) {
 #ifndef NO_TRANSCRIBE
   struct transcribe_model *model = NULL;
   if (Detector) return 1;
-  struct speech *opened = speech_open(speech);
+  struct speech *opened = speech_open(speech, NULL);
   if (!opened) return 0;
+  init_transcribe_backends();
   struct transcribe_model_load_params p = on_processor();
   if (!worked(transcribe_model_load_file(detector, &p, &model), detector) ||
       !worked(transcribe_vad_session_init(model, NULL, &Detector), detector)) {
@@ -310,11 +342,9 @@ int hear_load(const char *speech, const char *detector) {
   load_words();
   return 1;
 #else
-  (void)detector;
-  if (Speech) return 1;
-  if (!(Speech = speech_open(speech))) return 0;
-  load_words();
-  return 1;
+  (void)speech; (void)detector;
+  fprintf(stderr, "speech: Omi voice detector requires libtranscribe (build with TRANSCRIBE=1)\n");
+  return 0;
 #endif
 }
 
@@ -343,7 +373,7 @@ void hear_afresh(void) {
 const char *hear_words(const int16_t *sound, int samples, const char *language) {
   float *f = floats(sound, samples);
   if (!f) return NULL;
-  const char *t = speech_transcribe(Speech, f, samples, language);
+  const char *t = speech_transcribe(Speech, f, samples, language, 0);
   free(f);
   static char *words;
   free(words);

@@ -58,7 +58,7 @@ Speak English, French, German, Italian, Spanish, Portuguese, Greek, Dutch, Polis
 
 ## TinyASR (75 languages and lightweight/ARM64)
 
-With `dictate-tinyasr.so` and one or more [TinyASR](https://github.com/dkaraush/tinyasr) `.tzf` language packs (~30–38 MiB each, plus `silero_vad.onnx` and optional `tinylid.bin`) installed in `MODELS` (or `MODELS/tinyasr`), `dictate` and `libomarchy-speech.so` automatically use TinyASR when the system language is outside Cohere's 14 languages or when `speech.gguf` is not installed (such as on ARM64 / mobile devices). Custom words (`~/.config/omarchy-dictation/words`) and `DICTATE_WINDOW` names are passed via TinyASR's context biasing, and `tinylid.bin` automatically detects the spoken language across installed packs.
+With `dictate-tinyasr.so` installed in the dynamic library search path (next to `transcribe.cpp`'s libraries, like `dictate-npu.so`) and one or more [TinyASR](https://github.com/dkaraush/tinyasr) `.tzf` language packs (~30–38 MiB each, plus `silero_vad.onnx` and optional `tinylid.bin`) installed in `MODELS`, `MODELS/tinyasr`, or `SPEECH`, `dictate` and `libomarchy-speech.so` automatically use TinyASR when the system language is outside Cohere's 14 languages or when `speech.gguf` is not installed (such as on ARM64 / mobile devices). Custom words (`~/.config/omarchy-dictation/words`) and `DICTATE_WINDOW` names are passed via TinyASR's context biasing, and `tinylid.bin` automatically detects the spoken language across installed packs.
 
 ## Intel NPUs
 
@@ -79,7 +79,8 @@ It needs PipeWire, PCRE2, a C compiler with OpenMP, and [transcribe.cpp](https:/
 make
 make test CLEANUP=cleanup.bin
 make dictate-npu.so        # needs OpenVINO; goes next to transcribe.cpp's libraries
-make dictate-tinyasr.so TINYASR=../tinyasr   # needs libtinyasr.a (cargo build --release --features c-api)
+make dictate-tinyasr.so TINYASR=../tinyasr   # needs libtinyasr.a (cargo build --release --features c-api); goes next to transcribe.cpp's libraries
+make dictate TRANSCRIBE=0  # TinyASR-only CLI build without libtranscribe
 ```
 
 `MODELS` says where the models will be, `/usr/share/omarchy-dictation` by default, and `SPEECH` where `speech.gguf` is when that is somewhere else.

@@ -14,9 +14,9 @@ struct speech;
 typedef int (*speech_encoder)(const float *mel, int frames, int valid, float *out, int n);
 typedef const char *(*speech_reviser)(const char *text, float (*score)(const char *text, void *context), void *context);
 
-int speech_available(const char *path);                                                // 1 when a usable speech backend/model is present
-struct speech *speech_open(const char *path);                                          // NULL when no speech backend can be used
-const char *speech_transcribe(struct speech *s, const float *pcm, int samples, const char *language);
+int speech_available(const char *path, const char *fallback_dir);                      // 1 when a usable speech backend/model is present
+struct speech *speech_open(const char *path, const char *fallback_dir);                // NULL when no speech backend can be used
+const char *speech_transcribe(struct speech *s, const float *pcm, int samples, const char *language, int allow_truncated);
 int speech_is_cohere(const struct speech *s);
 void speech_set_encoder(speech_encoder encoder);
 void speech_set_reviser(speech_reviser reviser);
