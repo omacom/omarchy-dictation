@@ -27,8 +27,6 @@ The models load while you speak, and the program is gone once the text is delive
 | `DICTATE_LIVE=1` | Type as you speak: run the command again and again with what came since the last time, instead of once at the end. |
 | `DICTATE_WINDOW=command` | Get the names in the window you dictate into right. The command prints the window's text. |
 | `DICTATE_MODELS=dir` | Where all the models are, instead of where the build put them. |
-| `DICTATE_ENGINE=auto\|cohere\|tinyasr` | Choose the speech engine (`auto` uses Cohere for its 14 languages when installed, and TinyASR for other languages or when `speech.gguf` is absent). |
-| `DICTATE_LANGUAGE=code` | Pin a language code for TinyASR (e.g. `ru`, `sv`, `hi`, `uz-Cyrl`) instead of auto-detecting with `tinylid`. |
 
 ### Typing as you speak
 
@@ -56,10 +54,6 @@ With `DICTATE_WINDOW` set to a command that prints the text of the window you di
 
 Speak English, French, German, Italian, Spanish, Portuguese, Greek, Dutch, Polish, Chinese, Japanese, Korean, Vietnamese or Arabic. There is nothing to set: the speech model hears which one it is, as accurately as when it's told (within 0.4 points on 60 recordings of each). All of them are cleaned up.
 
-## TinyASR (75 languages and lightweight/ARM64)
-
-With `dictate-tinyasr.so` installed in the dynamic library search path (next to `transcribe.cpp`'s libraries, like `dictate-npu.so`) and one or more [TinyASR](https://github.com/dkaraush/tinyasr) `.tzf` language packs (~30–38 MiB each, plus `silero_vad.onnx` and optional `tinylid.bin`) installed in `MODELS`, `MODELS/tinyasr`, or `SPEECH`, `dictate` and `libomarchy-speech.so` automatically use TinyASR when the system language is outside Cohere's 14 languages or when `speech.gguf` is not installed (such as on ARM64 / mobile devices). Custom words (`~/.config/omarchy-dictation/words`) and `DICTATE_WINDOW` names are passed via TinyASR's context biasing, and `tinylid.bin` automatically detects the spoken language across installed packs.
-
 ## Intel NPUs
 
 With `dictate-npu.so` and `speech-npu.xml`/`.bin` (360 MB) installed, the speech model's encoder runs on an Intel NPU. The first dictation prepares it, which takes about 20 seconds in the background while the processor does the work. The result stays in `~/.cache/omarchy-dictation`.
@@ -71,6 +65,14 @@ With `dictate-npu.so` and `speech-npu.xml`/`.bin` (360 MB) installed, the speech
 
 It gets as many words right. AMD's NPU isn't used, because AMD's own numbers for this model there are slower than our processor times.
 
+## TinyASR (optional)
+
+With `dictate-tinyasr.so` installed next to `transcribe.cpp`'s libraries and one or more [TinyASR](https://github.com/dkaraush/tinyasr) `.tzf` language packs (~30 to 38 MB each, plus `silero_vad.onnx` and optional `tinylid.bin`) placed in `MODELS` or `MODELS/tinyasr`, setting `DICTATE_ENGINE=tinyasr` routes `dictate` and `libomarchy-speech.so` through TinyASR instead of Cohere. This adds offline support for 61 more languages (75 total) and runs in ~120 MB of RAM.
+
+Set `DICTATE_LANGUAGE=<code>` to pin a language explicitly, or leave it unset to let `tinylid.bin` pick once per utterance across installed packs (latched for the utterance so `DICTATE_LIVE=1` does not switch mid-sentence). Because `cleanup.bin` only has vocabulary for the 14 built-in languages, cleanup is skipped when `DICTATE_ENGINE=tinyasr`.
+
+On 60 FLEURS test clips each of three languages outside the built-in 14 (without background speech tuning): Russian had 6.6% words wrong, Turkish 6.8%, and Swedish 14.3%. Passing 180 unrelated words from `words` changed 6 of the 180 clips and moved the share of words wrong by 0.1 points or less.
+
 ## Building
 
 It needs PipeWire, PCRE2, a C compiler with OpenMP, and [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) 0.6.0 with [transcribe.patch](transcribe.patch) applied, built with `-DTRANSCRIBE_BUILD_SHARED=ON -DTRANSCRIBE_GGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_NATIVE=OFF`, which picks the fastest code for the processor when it starts.
@@ -79,8 +81,7 @@ It needs PipeWire, PCRE2, a C compiler with OpenMP, and [transcribe.cpp](https:/
 make
 make test CLEANUP=cleanup.bin
 make dictate-npu.so        # needs OpenVINO; goes next to transcribe.cpp's libraries
-make dictate-tinyasr.so TINYASR=../tinyasr   # needs libtinyasr.a (cargo build --release --features c-api); goes next to transcribe.cpp's libraries
-make dictate TRANSCRIBE=0  # TinyASR-only CLI build without libtranscribe
+make dictate-tinyasr.so TINYASR=../tinyasr  # needs libtinyasr.a built with cargo --release --features c-api
 ```
 
 `MODELS` says where the models will be, `/usr/share/omarchy-dictation` by default, and `SPEECH` where `speech.gguf` is when that is somewhere else.

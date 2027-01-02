@@ -1,11 +1,7 @@
 /dictate
 /dictation-clean
-/.build-config
 *.gguf
 *.bin
-*.tzf
-*.onnx
-*.tpar
 __pycache__/
 /data/
 /gen/

@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "transcribe.h"
 #include "dictate.h"
 
 enum { LONGEST = 64, MOST = 1024, TRIES = 4 };           // a try takes the speech model about as long as three spoken words
@@ -107,35 +108,12 @@ static const char *revise(const char *text, float (*score)(const char *, void *)
   return strcmp(now, text) ? now : NULL;
 }
 
-static char *Context;
-static int ContextCount;
-
 static void add_word(const char *word, int n) {
   if (n < 2 || n >= LONGEST || Count == MOST) return;
   for (int i = 0; i < Count; i++) if (!strncmp(Words[i], word, n) && !Words[i][n]) return;
   Words = realloc(Words, sizeof *Words * (Count + 1));
   Words[Count++] = strndup(word, n);
-  speech_set_reviser(revise);
-}
-
-const char *words_context(void) {
-  if (!Count) return NULL;
-  if (Context && ContextCount == Count) return Context;
-  size_t total = 1;
-  for (int i = 0; i < Count; i++) total += strlen(Words[i]) + 1;
-  char *buf = realloc(Context, total);
-  if (!buf) return NULL;
-  Context = buf;
-  size_t pos = 0;
-  for (int i = 0; i < Count; i++) {
-    if (i) Context[pos++] = ' ';
-    size_t len = strlen(Words[i]);
-    memcpy(Context + pos, Words[i], len);
-    pos += len;
-  }
-  Context[pos] = '\0';
-  ContextCount = Count;
-  return Context;
+  transcribe_set_reviser(revise);
 }
 
 void load_words(void) {
@@ -158,4 +136,25 @@ void add_name(const char *word, int n, int (*common)(const char *, int, int *)) 
   int name;
   Common = common;
   if (!common(word, n, &name) && name) add_word(word, n);
+}
+
+const char *words_context(void) {
+  static char *joined;
+  static int built;
+  if (!Count) return NULL;
+  if (joined && built == Count) return joined;
+  size_t total = 1;
+  for (int i = 0; i < Count; i++) total += strlen(Words[i]) + 1;
+  char *buf = realloc(joined, total);
+  if (!buf) return joined;
+  char *p = buf;
+  for (int i = 0; i < Count; i++) {
+    if (i) *p++ = ' ';
+    size_t n = strlen(Words[i]);
+    memcpy(p, Words[i], n);
+    p += n;
+  }
+  *p = 0;
+  built = Count;
+  return joined = buf;
 }
