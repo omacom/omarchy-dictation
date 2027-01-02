@@ -146,10 +146,16 @@ static int day(const Match *m, FILE *o) {              // "January twenty third"
   int v = 1;
   while (!is(group(m, 3), Ordinals[v])) v++;
   if (v == 21) v = 30;
-  if (group(m, 2).n) v += name(group(m, 2));
+  if (group(m, 2).n) {
+    if (v > 9) return 0;
+    v += name(group(m, 2));
+  }
   return v <= 31 && fprintf(o, "%.*s %d", PUT(group(m, 1)), v);
 }
-static int month(const Match *m, FILE *o) { return fprintf(o, "%.*s %ld", PUT(group(m, 1)), value(group(m, 2))); }
+static int month(const Match *m, FILE *o) {
+  long v = value(group(m, 2));
+  return v >= 1 && v <= 31 && fprintf(o, "%.*s %ld", PUT(group(m, 1)), v);
+}
 static int number(const Match *m, FILE *o) {
   Span s = group(m, 0), rest = {s.s + s.n, strlen(s.s + s.n)}, next = word(&rest);
   while (next.n && !isalpha((uint8_t)next.s[next.n - 1])) next.n--;
@@ -205,7 +211,7 @@ char *format_numbers(const char *text) {               // the caller frees the r
   }
   t = replace(t, "\\b(" MONTH ") (?:the )?(?:(twenty|thirty)[ -])?(" ORDINAL ")\\b", I, day);
   t = replace(t, "\\b(" MONTH ") (\\d\\d?)(?:st|nd|rd|th)\\b", 0, month);
-  t = replace(t, "\\b(" MONTH ") (" WORD ")\\b(?! (?:" WORD "|people|of|or|and))", 0, month);
+  t = replace(t, "\\b(" MONTH ") (" WORD ")\\b(?!(?:-| (?:" WORD "|" SCALE "|" ORDINAL "|people|of|or|and)\\b))", 0, month);
   t = replace(t, "\\b" NUMBER "(?=\\W|$)", I, number);
   t = replace(t, "\\b(" WORD ")( (?:percent|per cent|dollars?|cents?|euros?|pounds?|[kMGT]B|gigabytes?|megabytes?|terabytes?|gigs?|milliseconds?)\\b)", I, measured);
   t = replace(t, "(\\d) (?:percent|per cent)\\b", I, percent);

@@ -62,6 +62,12 @@ check 'The values are five and two point three.' 'The values are five and 2.3.'
 check 'Take a look at example dot uk or Example Dot Com.' 'Take a look at example.uk or example.com.'
 check 'It rang. At five p.m. John called.' 'It rang. At 5 PM John called.'
 check 'Take a look at example dot com, or write to look dot out at example dot com.' 'Take a look at example.com, or write to look.out@example.com.'
+check 'On June twenty-two we launch.' 'On June 22 we launch.'
+check 'In April twenty-five percent and in June forty-two dollars.' 'In April 25% and in June $42.'
+check 'In May five hundred dollars and two thousand people came.' 'In May $500 and 2000 people came.'
+check 'In May zero errors occurred, and in May 50th anniversary plans began.' 'In May zero errors occurred, and in May 50th anniversary plans began.'
+check 'In January thirty-second clips and a May five-year plan.' 'In January thirty-second clips and a May five-year plan.'
+check 'See you June five often, or June five or six.' 'See you June 5 often, or June five or six.'
 
 if [[ -n ${1:-} ]]; then
   check 'Um, I think we should meet at four thirty p.m. on Tuesday.' 'I think we should meet at 4:30 PM on Tuesday.' "$1"
