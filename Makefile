@@ -16,13 +16,17 @@ CLEAN = src/clean.c src/names.c src/numbers.c
 
 all: dictate dictation-clean libomarchy-speech.so
 
-dictate: src/dictate.c src/speech.c src/words.c $(CLEAN) src/dictate.h
+.build-config: .force
+	@cfg="TRANSCRIBE=$(TRANSCRIBE) MODELS=$(MODELS) SPEECH=$(SPEECH)"; \
+	  [ -f $@ ] && [ "$$(cat $@)" = "$$cfg" ] || printf '%s\n' "$$cfg" > $@
+
+dictate: src/dictate.c src/speech.c src/words.c $(CLEAN) src/dictate.h .build-config
 	$(CC) $(CPPFLAGS) $(SPEECH_CPPFLAGS) $(CFLAGS) -DMODELS='"$(MODELS)"' -DSPEECH='"$(SPEECH)"' $(LDFLAGS) -o $@ src/dictate.c src/speech.c src/words.c $(CLEAN) $(SPEECH_LIBS) -lm -lpcre2-8
 
 dictation-clean: src/dictation-clean.c $(CLEAN) src/dictate.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ src/dictation-clean.c $(CLEAN) -lm -lpcre2-8
 
-libomarchy-speech.so: src/speech.c src/words.c src/names.c src/dictate.h
+libomarchy-speech.so: src/speech.c src/words.c src/names.c src/dictate.h .build-config
 	$(CC) $(CPPFLAGS) $(SPEECH_CPPFLAGS) $(CFLAGS) -shared -fPIC -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@ src/speech.c src/words.c src/names.c $(SPEECH_LIBS) -lm -lpcre2-8
 
 test: dictation-clean
@@ -34,4 +38,4 @@ dictate-npu.so: src/npu.c
 dictate-tinyasr.so: src/tinyasr.c $(TINYASR_LIB)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -shared -fPIC -I$(TINYASR)/include $(LDFLAGS) -o $@ src/tinyasr.c $(TINYASR_LIB) -lm -lpthread
 
-.PHONY: all test
+.PHONY: all test .force
