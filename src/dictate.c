@@ -46,11 +46,13 @@ static int HasNpu;
 
 static void *load_npu(void *library) {
   int (*npu_load)(const char *, const char *) = dlsym(library, "npu_load");
+  transcribe_encoder npu_encode = dlsym(library, "npu_encode");
   char cache[4096], network[4096];
-  const char *dir = getenv("XDG_CACHE_HOME");
-  snprintf(cache, sizeof cache, "%s%s/omarchy-dictation", dir ? dir : getenv("HOME"), dir ? "" : "/.cache");
+  const char *dir = getenv("XDG_CACHE_HOME"), *home = getenv("HOME");
+  if (!npu_load || !npu_encode || ((!dir || !*dir) && (!home || !*home))) return NULL;
+  snprintf(cache, sizeof cache, "%s%s/omarchy-dictation", (dir && *dir) ? dir : home, (dir && *dir) ? "" : "/.cache");
   snprintf(network, sizeof network, "%s", model(MODELS, "speech-npu.xml"));
-  if (npu_load(network, cache)) transcribe_set_encoder(dlsym(library, "npu_encode"));
+  if (npu_load(network, cache)) transcribe_set_encoder(npu_encode);
   return NULL;
 }
 
@@ -184,7 +186,7 @@ static void delivered(void) {
 // until the end, holds the last words back, as people pause before they correct themselves.
 static void deliver(char **command, int hold, int end) {
   if (!*Raw) return;
-  char *spelled = strdup(spell_names(Raw));
+  char *spelled = spell_names(Raw);
   free(Raw); Raw = spelled;
   const char *t = Raw, *word;
   int words = 0, to = strlen(Raw), english = is_english(Raw);          // before cleaning, as an "uh" tells too
@@ -202,16 +204,18 @@ static void deliver(char **command, int hold, int end) {
   if (to <= before && !end) return;
   t = clean(Raw, before, &to, hold);
   if (*t && strchr(".?!", *t) && t[1] == ' ' && islower((uint8_t)t[2])) t++;     // the stop of "p.m." when the sentence goes on
-  t = english ? format_numbers(t) : t;                   // which knows only English
+  char *formatted = english ? format_numbers(t) : NULL;  // which knows only English
+  if (formatted) t = formatted;
   const char *last = Said + strlen(Said), *first = t;
   while (last > Said && (*--last & 0xC0) == 0x80);
   int joined = *Said && next_word(&first, &word) && word == t && !alone(t) && !alone(last);     // when all was heard differently now
   char *line = malloc(strlen(t) + 2);
   sprintf(line, "%s%s", joined ? " " : "", t);
+  free(formatted);
   free(Said); Said = strndup(Raw, to);
   if (!end) { for (t = line; next_word(&t, &word);); line[t - line] = 0; }     // what follows decides the punctuation
-  if (!*line) return;
-  if (!command) { fputs(line, stdout); return; }
+  if (!*line) { free(line); return; }
+  if (!command) { fputs(line, stdout); free(line); return; }
   int args = 0;
   while (command[args]) args++;
   char *run[args + 2];
@@ -219,7 +223,9 @@ static void deliver(char **command, int hold, int end) {
   run[args] = line; run[args + 1] = NULL;
   wait_turn();
   delivered();                                           // the piece before
-  if (!(Command = fork())) { signal(SIGINT, SIG_DFL); signal(SIGTERM, SIG_DFL); execvp(*run, run); perror(*run); _exit(127); }
+  if ((Command = fork()) == 0) { signal(SIGINT, SIG_DFL); signal(SIGTERM, SIG_DFL); execvp(*run, run); perror(*run); _exit(127); }
+  if (Command < 0) Command = 0;
+  free(line);
 }
 
 static int quieter(const void *a, const void *b) { return (*(float *)a > *(float *)b) - (*(float *)a < *(float *)b); }
