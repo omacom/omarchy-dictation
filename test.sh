@@ -66,6 +66,7 @@ check 'On June twenty-two we launch.' 'On June 22 we launch.'
 check 'In April twenty-five percent and in June forty-two dollars.' 'In April 25% and in June $42.'
 check 'In May five hundred dollars and two thousand people came.' 'In May $500 and 2000 people came.'
 check 'In May zero errors occurred, and in May 50th anniversary plans began.' 'In May zero errors occurred, and in May 50th anniversary plans began.'
+check 'In May zero million dollars in revenue and zero hundred errors.' 'In May zero million dollars in revenue and zero hundred errors.'
 check 'In January thirty-second clips and a May five-year plan.' 'In January thirty-second clips and a May five-year plan.'
 check 'See you June five often, or June five or six.' 'See you June 5 often, or June five or six.'
 

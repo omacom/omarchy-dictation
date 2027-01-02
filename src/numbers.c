@@ -59,9 +59,9 @@ static long value(Span s) {
       continue;
     }
     if (scale) {
-      if (scale == 100 ? now > 99 : least && scale >= least) return -1;
-      if (scale == 100) now = (now ? now : 1) * 100;
-      else total += (now ? now : 1) * scale, now = 0, least = scale;
+      if (!now || (scale == 100 ? now > 99 : least && scale >= least)) return -1;
+      if (scale == 100) now *= 100;
+      else total += now * scale, now = 0, least = scale;
       last = SCALED;
       continue;
     }
