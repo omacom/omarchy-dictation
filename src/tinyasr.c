@@ -310,7 +310,8 @@ void *tinyasr_plugin_open(const char *path, const char *fallback_dir) {
   if (env_lang && !*env_lang) env_lang = NULL;
 
   // Query each pack's languages through the public C API (tinyasr_lang_count / tinyasr_lang).
-  // Keep at most one loaded tinyasr_models* in memory.
+  // Keep at most one loaded tinyasr_models* in memory (preferring DICTATE_LANGUAGE if set).
+  int env_matched = -1;
   for (int i = 0; i < n_paths; i++) {
     snprintf(ctx->packs[ctx->n_packs].path, sizeof ctx->packs[0].path, "%s", ptrs[i]);
     tinyasr_models *m = load_pack_models(ctx, ctx->n_packs);
@@ -323,13 +324,23 @@ void *tinyasr_plugin_open(const char *path, const char *fallback_dir) {
       if (code && *code) snprintf(pk->langs[pk->n_langs++], 32, "%s", code);
     }
     int idx = ctx->n_packs++;
-    tinyasr_free(ctx->models);
-    ctx->models = m;
-    ctx->loaded = idx;
-    if (env_lang) {
+    if (env_lang && env_matched < 0) {
       int matched = -1;
       const char *canon = NULL;
-      if (find_pack_lang(ctx, env_lang, &matched, &canon)) break;
+      if (find_pack_lang(ctx, env_lang, &matched, &canon) && matched == idx) {
+        env_matched = idx;
+        tinyasr_free(ctx->models);
+        ctx->models = m;
+        ctx->loaded = idx;
+        continue;
+      }
+    }
+    if (env_matched >= 0) {
+      tinyasr_free(m);
+    } else {
+      tinyasr_free(ctx->models);
+      ctx->models = m;
+      ctx->loaded = idx;
     }
   }
   if (!ctx->n_packs || !ctx->models) { free(ctx); return NULL; }
