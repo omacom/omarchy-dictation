@@ -73,8 +73,9 @@ static int look(const char *text, struct guess *found, int most) {
       int usable = !words && Common && Common(text + at, end - at, NULL) ? Listed : Count;       // only the user's own replace a common word
       for (int w = 0; w < usable; w++) {
         int m = squash(Words[w], strlen(Words[w]), word);
-        if (abs(n - m) > ALIKE * (n > m ? n : m)) continue;
-        float off = distance(heard, n, word, m) / (n > m ? n : m);
+        int longest = n > m ? n : m;
+        if (!longest || abs(n - m) > ALIKE * longest) continue;
+        float off = distance(heard, n, word, m) / longest;
         if (off < best.off) best.off = off, best.word = w;
       }
       if (best.word >= 0 && count < most) found[count++] = best;
@@ -117,10 +118,11 @@ static void add_word(const char *word, int n) {
 }
 
 void load_words(void) {
-  const char *dir = getenv("XDG_CONFIG_HOME");
+  const char *dir = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
   char path[4096], *line = NULL;
   size_t room = 0;
-  snprintf(path, sizeof path, "%s%s/omarchy-dictation/words", dir ? dir : getenv("HOME"), dir ? "" : "/.config");
+  if ((!dir || !*dir) && (!home || !*home)) return;
+  snprintf(path, sizeof path, "%s%s/omarchy-dictation/words", (dir && *dir) ? dir : home, (dir && *dir) ? "" : "/.config");
   FILE *f = fopen(path, "r");
   if (!f) return;
   for (ssize_t n; (n = getline(&line, &room, f)) > 0;) {

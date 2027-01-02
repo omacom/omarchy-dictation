@@ -15,7 +15,11 @@ dictation-clean: src/dictation-clean.c $(CLEAN) src/dictate.h
 libomarchy-speech.so: src/speech.c src/words.c src/names.c src/dictate.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -shared -fPIC -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@ src/speech.c src/words.c src/names.c -ltranscribe -lm -lpcre2-8
 
-test: dictation-clean
+test-clean: test-clean.c $(CLEAN) src/dictate.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ test-clean.c $(CLEAN) -lm -lpcre2-8
+
+test: dictation-clean test-clean
+	./test-clean
 	./test.sh $(CLEANUP)
 
 dictate-npu.so: src/npu.c

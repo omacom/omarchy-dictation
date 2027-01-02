@@ -206,10 +206,18 @@ int next_word(const char **t, const char **word) {
   return end ? end - *word : 0;
 }
 
+static int word_core(const Word *w, const char **word) {
+  const char *t = w->s, *found = NULL;
+  int n = next_word(&t, &found);
+  if (!n || found < w->s || found + n > w->s + w->n) return 0;
+  *word = found;
+  return n;
+}
+
 static int same(const Word *a, const Word *b) {
-  const char *s = a->s, *t = b->s, *x, *y;
-  int n = next_word(&s, &x);
-  return n && n == next_word(&t, &y) && !strncasecmp(x, y, n);
+  const char *x, *y;
+  int n = word_core(a, &x);
+  return n && n == word_core(b, &y) && !strncasecmp(x, y, n);
 }
 
 static void score(Word *w, int from, int to) {         // fills w[from..to).keep; words must fit MAXTOK
@@ -227,25 +235,74 @@ static void score(Word *w, int from, int to) {         // fills w[from..to).keep
   free(x);
 }
 
+static size_t MapSize;
+
+static int finite_f32(float v) {
+  uint32_t bits;
+  memcpy(&bits, &v, sizeof bits);
+  return (bits & 0x7f800000u) != 0x7f800000u;
+}
+
+static size_t mat_bytes(size_t r, size_t c) { return 4 * r + ((r * c + 3) & ~3ul); }
+static size_t lin_bytes(size_t in, size_t out) { return mat_bytes(out, in) + 4 * out; }
+static size_t model_bytes(const Header *h) {
+  size_t d = (size_t)h->dim, ffn = (size_t)h->ffn;
+  size_t total = sizeof *h + (((size_t)h->vocab_bytes + 3) & ~3ul);
+  total += mat_bytes((size_t)h->vocab, d) + mat_bytes((size_t)h->positions, d) + 8 * d;
+  total += (size_t)h->layers * (4 * lin_bytes(d, d) + 8 * d + lin_bytes(d, ffn) + lin_bytes(ffn, d) + 8 * d);
+  return total + lin_bytes(d, 1);
+}
+
 int clean_load(const char *path) {
   struct stat st;
   int fd = open(path, O_RDONLY | O_CLOEXEC);
-  if (fd < 0 || fstat(fd, &st) || (size_t)st.st_size < sizeof *H) return 0;
-  const Header *h = mmap(0, st.st_size, PROT_READ, MAP_PRIVATE | MAP_POPULATE, fd, 0);
+  if (fd < 0) return 0;
+  if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < (off_t)sizeof *H) { close(fd); return 0; }
+  size_t file_size = (size_t)st.st_size;
+  const Header *h = mmap(0, file_size, PROT_READ, MAP_PRIVATE | MAP_POPULATE, fd, 0);
   close(fd);
-  if (h == MAP_FAILED || h->magic != 0x324c4344) return 0;
+  if (h == MAP_FAILED) return 0;
+  if (h->magic != 0x324c4344 || h->vocab <= CLOSE || h->vocab > (1 << 20) ||
+      h->dim <= 0 || h->dim > 4096 || h->heads <= 0 || h->dim % h->heads != 0 ||
+      h->layers < 0 || h->layers > 64 || h->ffn <= 0 || h->ffn > 16384 ||
+      h->positions < MAXTOK || h->positions > 4096 || h->vocab_bytes <= 0 ||
+      !finite_f32(h->threshold) || (size_t)h->vocab_bytes > file_size - sizeof *h ||
+      model_bytes(h) > file_size) {
+    munmap((void *)h, file_size);
+    return 0;
+  }
+  locale_t loc = newlocale(LC_CTYPE_MASK, "C.UTF-8", 0);
+  if (!loc) { munmap((void *)h, file_size); return 0; }
+  int hash_size = 2 * h->vocab;
+  const char **piece = malloc(sizeof *piece * (size_t)h->vocab);
+  int *table = malloc(sizeof *table * (size_t)hash_size);
+  if (!piece || !table) {
+    free(piece); free(table); freelocale(loc); munmap((void *)h, file_size);
+    return 0;
+  }
+  memset(table, -1, sizeof *table * (size_t)hash_size);
+  const char *p = (const char *)(h + 1), *vocab_end = p + h->vocab_bytes;
+  for (int i = 0; i < h->vocab; i++) {
+    const char *nul = memchr(p, 0, (size_t)(vocab_end - p));
+    if (!nul) {
+      free(piece); free(table); freelocale(loc); munmap((void *)h, file_size);
+      return 0;
+    }
+    int m = (int)(nul - p);
+    uint32_t slot = hash(p, m) % (uint32_t)hash_size;
+    while (table[slot] >= 0) slot = (slot + 1) % (uint32_t)hash_size;
+    piece[i] = p;
+    table[slot] = i;
+    p = nul + 1;
+  }
   if (!getenv("OMP_NUM_THREADS") && omp_get_num_procs() > 8) omp_set_num_threads(8);
   pick_dot();
-  if (!(Unicode = newlocale(LC_CTYPE_MASK, "C.UTF-8", 0))) return 0;
-  H = h;
-  const char *p = (const char *)(H + 1);
-  Next = (const uint8_t *)p + ((H->vocab_bytes + 3) & ~3);
-  Piece = malloc(sizeof *Piece * H->vocab); HashSize = 2 * H->vocab; Hash = malloc(4ul * HashSize); memset(Hash, -1, 4ul * HashSize);
-  for (int i = 0; i < H->vocab; i++) {
-    int m = strlen(Piece[i] = p); uint32_t h = hash(p, m) % HashSize;
-    while (Hash[h] >= 0) h = (h + 1) % HashSize;
-    Hash[h] = i; p += m + 1;
+  if (H) {
+    free(Piece); free(Hash); freelocale(Unicode); munmap((void *)H, MapSize);
   }
+  H = h; MapSize = file_size; Unicode = loc;
+  Piece = piece; Hash = table; HashSize = hash_size;
+  Next = (const uint8_t *)(H + 1) + (((size_t)H->vocab_bytes + 3) & ~3ul);
   return 1;
 }
 
@@ -289,11 +346,12 @@ int is_english(const char *text) {
 
 static int aside(const Word *w) {                      // may take back the word before
   static const char *asides = " no nope nah wait sorry actually rather well okay yeah yes hmm uh uhm um umm er i like then but and ";
-  const char *t = w->s, *word;
+  const char *word;
   char spaced[40];
-  int n = next_word(&t, &word);
+  int n = word_core(w, &word);
+  if (!n || n >= (int)sizeof spaced - 2) return 0;
   snprintf(spaced, sizeof spaced, " %.*s ", n, word);
-  return n && strcasestr(asides, spaced);
+  return strcasestr(asides, spaced) != NULL;
 }
 
 // "Monday, Tuesday, Wednesday." and "one two three" are lists, which the model takes for corrections in English. "Monday, no, Tuesday." is one.
@@ -301,8 +359,8 @@ static int in_list(const Word *w, int last) {
   char all[128] = " ";
   int commas = 1;
   for (int i = 0; i < 3; i++) {
-    const char *t = w[i].s, *word;
-    int n = next_word(&t, &word);
+    const char *word;
+    int n = word_core(&w[i], &word);
     if (n < 3 || n > 32 || word != w[i].s || aside(&w[i]) || same(&w[i], &w[(i + 1) % 3])) return 0;
     sprintf(all + strlen(all), "%.*s ", n, word);
     commas &= i < 2 ? word[n] == ',' : last || w[i].n > n;
@@ -316,7 +374,12 @@ const char *clean(const char *in, int before, int *until, int hold) {
   static Word w[MAXTEXT / 2];
   static char out[2 * MAXTEXT];
   int n = 0, kept = 0;
-  if (!H || strlen(in) > MAXTEXT) return part(in, before, *until);
+  size_t len = strlen(in);
+  if (before < 0) before = 0;
+  if ((size_t)before > len) before = (int)len;
+  if (*until < 0) *until = 0;
+  if ((size_t)*until > len) *until = (int)len;
+  if (!H || len > MAXTEXT) return part(in, before, *until);
   for (const char *c = in; *c;) {
     while (isspace((uint8_t)*c)) c++;
     if (!*c) break;
@@ -326,6 +389,7 @@ const char *clean(const char *in, int before, int *until, int hold) {
     else while (*c && !isspace((uint8_t)*c) && !alone(c)) c++;
     w[n].n = c - w[n].s; n++;
   }
+  if (!n) return part(in, before, *until);
   // long dictations are scored in windows that break after a sentence when there is one
   for (int from = 0; from < n;) {
     int id[MAXTOK], t = 2, to = from, stop = 0;
@@ -354,9 +418,13 @@ const char *clean(const char *in, int before, int *until, int hold) {
       for (k = 0; k < m && next + k < n && same(&w[b + 1 - m + k], &w[next + k]); k++);
       if (k == m) break;
     }
-    const char *t = w[next + m - 1].s, *word;
-    if (m) next_word(&t, &word), before = t - in;
-    else while (b < next) w[b++].keep = 1;             // a correction reads better with its "no" left in
+    if (m) {
+      const char *t = w[next + m - 1].s, *word;
+      next_word(&t, &word);
+      before = t - in;
+    } else {
+      while (b < next) w[b++].keep = 1;                // a correction reads better with its "no" left in
+    }
   }
   for (int i = n > 8 ? n - 8 : 0; hold && i < n; i++)
     if (w[i].s >= in + before && w[i].s < in + *until && ((w[i].keep > .01f && w[i].keep < .99f) || often_corrected(w, i))) *until = w[i].s - in;
@@ -379,6 +447,7 @@ const char *clean(const char *in, int before, int *until, int hold) {
     }
     if (kept && gap) *o++ = ' ';
     memcpy(o, w[i].s, w[i].n);
+    o[w[i].n] = 0;
     if (start && cut && (kept || capital(w[0].s))) capitalize(o);
     if (old > 0) new = o + (old < w[i].n ? old : w[i].n);
     o += w[i].n; kept++; last_kept = w[i].s + w[i].n - in; start = ends(last); cut = gap = 0;
