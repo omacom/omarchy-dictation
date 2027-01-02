@@ -1,6 +1,7 @@
 CFLAGS ?= -march=native
 MODELS ?= /usr/share/omarchy-dictation
 SPEECH ?= $(MODELS)
+TINYASR ?= ../tinyasr
 override CFLAGS += -Wall -Wextra -O3 -ffast-math -fopenmp
 CLEAN = src/clean.c src/names.c src/numbers.c
 
@@ -20,5 +21,8 @@ test: dictation-clean
 
 dictate-npu.so: src/npu.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -shared -fPIC $(LDFLAGS) -o $@ src/npu.c -lopenvino_c
+
+dictate-tinyasr.so: src/tinyasr.c
+	$(CC) $(CPPFLAGS) $(CFLAGS) -shared -fPIC -I$(TINYASR)/include $(LDFLAGS) -o $@ src/tinyasr.c $(TINYASR)/target/release/libtinyasr.a -lm -lpthread
 
 .PHONY: all test

@@ -2,6 +2,9 @@
 /dictation-clean
 *.gguf
 *.bin
+*.tzf
+*.onnx
+*.tpar
 __pycache__/
 /data/
 /gen/

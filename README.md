@@ -27,6 +27,8 @@ The models load while you speak, and the program is gone once the text is delive
 | `DICTATE_LIVE=1` | Type as you speak: run the command again and again with what came since the last time, instead of once at the end. |
 | `DICTATE_WINDOW=command` | Get the names in the window you dictate into right. The command prints the window's text. |
 | `DICTATE_MODELS=dir` | Where all the models are, instead of where the build put them. |
+| `DICTATE_ENGINE=auto\|cohere\|tinyasr` | Choose the speech engine (`auto` uses Cohere for its 14 languages when installed, and TinyASR for other languages or when `speech.gguf` is absent). |
+| `DICTATE_LANGUAGE=code` | Pin a language code for TinyASR (e.g. `ru`, `sv`, `hi`, `uz-Cyrl`) instead of auto-detecting with `tinylid`. |
 
 ### Typing as you speak
 
@@ -54,6 +56,10 @@ With `DICTATE_WINDOW` set to a command that prints the text of the window you di
 
 Speak English, French, German, Italian, Spanish, Portuguese, Greek, Dutch, Polish, Chinese, Japanese, Korean, Vietnamese or Arabic. There is nothing to set: the speech model hears which one it is, as accurately as when it's told (within 0.4 points on 60 recordings of each). All of them are cleaned up.
 
+## TinyASR (75 languages and lightweight/ARM64)
+
+With `dictate-tinyasr.so` and one or more [TinyASR](https://github.com/dkaraush/tinyasr) `.tzf` language packs (~30–38 MiB each, plus `silero_vad.onnx` and optional `tinylid.bin`) installed in `MODELS` (or `MODELS/tinyasr`), `dictate` and `libomarchy-speech.so` automatically use TinyASR when the system language is outside Cohere's 14 languages or when `speech.gguf` is not installed (such as on ARM64 / mobile devices). Custom words (`~/.config/omarchy-dictation/words`) and `DICTATE_WINDOW` names are passed via TinyASR's context biasing, and `tinylid.bin` automatically detects the spoken language across installed packs.
+
 ## Intel NPUs
 
 With `dictate-npu.so` and `speech-npu.xml`/`.bin` (360 MB) installed, the speech model's encoder runs on an Intel NPU. The first dictation prepares it, which takes about 20 seconds in the background while the processor does the work. The result stays in `~/.cache/omarchy-dictation`.
@@ -73,6 +79,7 @@ It needs PipeWire, PCRE2, a C compiler with OpenMP, and [transcribe.cpp](https:/
 make
 make test CLEANUP=cleanup.bin
 make dictate-npu.so        # needs OpenVINO; goes next to transcribe.cpp's libraries
+make dictate-tinyasr.so TINYASR=../tinyasr   # needs libtinyasr.a (cargo build --release --features c-api)
 ```
 
 `MODELS` says where the models will be, `/usr/share/omarchy-dictation` by default, and `SPEECH` where `speech.gguf` is when that is somewhere else.
