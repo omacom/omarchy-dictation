@@ -109,15 +109,64 @@ static int ends_with(const char *s, const char *suffix) {
   return ls >= lf && strcmp(s + ls - lf, suffix) == 0;
 }
 
-// Normalizes a locale or language tag (e.g. "ru_RU.UTF-8" -> "ru-RU") for comparison.
+static char ascii_lower(char c) {
+  return (c >= 'A' && c <= 'Z') ? (char)(c + ('a' - 'A')) : c;
+}
+
+// Normalizes a locale or language tag (e.g. "ru_RU.UTF-8" -> "ru-ru") without locale-dependent tolower().
 static void normalize_lang(const char *in, char *out, size_t cap) {
   size_t j = 0;
   if (!in) { if (cap) out[0] = '\0'; return; }
   for (const char *p = in; *p && *p != '.' && *p != '@' && j + 1 < cap; p++) {
-    char c = *p == '_' ? '-' : (char)tolower((unsigned char)*p);
-    out[j++] = c;
+    out[j++] = *p == '_' ? '-' : ascii_lower(*p);
   }
   out[j] = '\0';
+}
+
+// Maps common POSIX locale tags and BCP-47 aliases onto TinyASR's pack codes
+// (e.g. nb_NO -> no-Bokmål, nn_NO -> no-Nynorsk, zh_TW -> zh-Hant, sr_RS@latin -> sr-Latn).
+static void canonicalize_lang_alias(const char *in, char out[MAX_LANG_LEN]) {
+  out[0] = '\0';
+  if (!in || !*in) return;
+  const char *at = strchr(in, '@');
+  char norm[MAX_LANG_LEN];
+  normalize_lang(in, norm, sizeof norm);
+  if (!norm[0]) return;
+
+  if (at) {
+    char mod[MAX_LANG_LEN];
+    normalize_lang(at + 1, mod, sizeof mod);
+    if ((strcmp(norm, "sr") == 0 || strncmp(norm, "sr-", 3) == 0) && strcmp(mod, "latin") == 0) {
+      snprintf(out, MAX_LANG_LEN, "sr-Latn");
+      return;
+    }
+    if ((strcmp(norm, "uz") == 0 || strncmp(norm, "uz-", 3) == 0) && strcmp(mod, "cyrillic") == 0) {
+      snprintf(out, MAX_LANG_LEN, "uz-Cyrl");
+      return;
+    }
+    if ((strcmp(norm, "uz") == 0 || strncmp(norm, "uz-", 3) == 0) && strcmp(mod, "latin") == 0) {
+      snprintf(out, MAX_LANG_LEN, "uz-Latn");
+      return;
+    }
+  }
+
+  if (strcmp(norm, "nb") == 0 || strncmp(norm, "nb-", 3) == 0 || strcmp(norm, "no-bokmal") == 0) {
+    snprintf(out, MAX_LANG_LEN, "no-Bokm\xc3\xa5l");
+  } else if (strcmp(norm, "nn") == 0 || strncmp(norm, "nn-", 3) == 0) {
+    snprintf(out, MAX_LANG_LEN, "no-Nynorsk");
+  } else if (strcmp(norm, "zh-tw") == 0 || strcmp(norm, "zh-hk") == 0 || strcmp(norm, "zh-mo") == 0 ||
+             strcmp(norm, "zh-hant") == 0 || strncmp(norm, "zh-hant-", 8) == 0) {
+    snprintf(out, MAX_LANG_LEN, "zh-Hant");
+  } else if (strcmp(norm, "zh-cn") == 0 || strcmp(norm, "zh-sg") == 0 ||
+             strcmp(norm, "zh-hans") == 0 || strncmp(norm, "zh-hans-", 8) == 0) {
+    snprintf(out, MAX_LANG_LEN, "zh-Hans");
+  } else if (strcmp(norm, "iw") == 0 || strncmp(norm, "iw-", 3) == 0) {
+    snprintf(out, MAX_LANG_LEN, "he");
+  } else if (strcmp(norm, "in") == 0 || strncmp(norm, "in-", 3) == 0) {
+    snprintf(out, MAX_LANG_LEN, "id");
+  } else {
+    snprintf(out, MAX_LANG_LEN, "%s", norm);
+  }
 }
 
 static int lang_eq(const char *a, const char *b) {
@@ -204,12 +253,15 @@ static int discover_models(const char *dir_or_file, Pack *packs, int *n_packs, c
   return *n_packs > 0 && vad && vad[0] != '\0';
 }
 
-// Finds a pack and its exact canonical language code for `lang` (exact match first, then base-language match).
+// Finds a pack and its exact canonical language code for `lang` (exact/alias match first, then base-language match).
 static int find_pack_lang(const Pack *packs, int n_packs, const char *lang, int *pack_idx, char out_lang[MAX_LANG_LEN]) {
   if (!lang || !*lang) return 0;
+  char mapped[MAX_LANG_LEN];
+  canonicalize_lang_alias(lang, mapped);
+  if (!mapped[0]) return 0;
   for (int i = 0; i < n_packs; i++) {
     for (int j = 0; j < packs[i].n_langs; j++) {
-      if (lang_eq(packs[i].langs[j], lang)) {
+      if (lang_eq(packs[i].langs[j], mapped)) {
         if (pack_idx) *pack_idx = i;
         if (out_lang) snprintf(out_lang, MAX_LANG_LEN, "%s", packs[i].langs[j]);
         return 1;
@@ -217,7 +269,7 @@ static int find_pack_lang(const Pack *packs, int n_packs, const char *lang, int 
     }
   }
   char want_base[MAX_LANG_LEN], have_base[MAX_LANG_LEN];
-  base_lang(lang, want_base, sizeof want_base);
+  base_lang(mapped, want_base, sizeof want_base);
   if (!want_base[0]) return 0;
   for (int i = 0; i < n_packs; i++) {
     for (int j = 0; j < packs[i].n_langs; j++) {
@@ -239,7 +291,7 @@ static void detect_locale_lang(char out[MAX_LANG_LEN]) {
   if (!env || !*env) env = getenv("LANG");
   if (!env || !*env) return;
   char norm[MAX_LANG_LEN];
-  normalize_lang(env, norm, sizeof norm);
+  canonicalize_lang_alias(env, norm);
   if (strcmp(norm, "c") == 0 || strcmp(norm, "posix") == 0) return;
   snprintf(out, MAX_LANG_LEN, "%s", norm);
 }

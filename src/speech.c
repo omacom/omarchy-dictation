@@ -13,10 +13,20 @@
 #include <unistd.h>
 #include "dictate.h"
 
+#ifndef MODELS
+#define MODELS "/usr/share/omarchy-dictation"
+#endif
+
 enum engine_kind { ENGINE_NONE, ENGINE_COHERE, ENGINE_TINYASR };
 
 struct speech {
   enum engine_kind kind;
+  int auto_mode;
+  int tiny_open;
+  char gguf[4096];
+  char tiny_primary[4096];
+  char tiny_fallback[4096];
+  char tiny_dir[4096];
 #ifndef NO_TRANSCRIBE
   struct transcribe_session *cohere;
 #endif
@@ -54,9 +64,21 @@ static const char *preferred_language(char out[32]) {
   if (!env || !*env) env = getenv("LC_MESSAGES");
   if (!env || !*env) env = getenv("LANG");
   if (!env || !*env) return NULL;
+  const char *at = strchr(env, '@');
   size_t j = 0;
   for (const char *p = env; *p && *p != '.' && *p != '@' && j + 1 < 32; p++) {
-    out[j++] = *p == '_' ? '-' : (char)tolower((unsigned char)*p);
+    char c = *p;
+    if (c == '_') c = '-';
+    else if (c >= 'A' && c <= 'Z') c = (char)(c + ('a' - 'A'));
+    out[j++] = c;
+  }
+  if (at && j + 1 < 32) {
+    out[j++] = '@';
+    for (const char *p = at + 1; *p && j + 1 < 32; p++) {
+      char c = *p;
+      if (c >= 'A' && c <= 'Z') c = (char)(c + ('a' - 'A'));
+      out[j++] = c;
+    }
   }
   out[j] = '\0';
   if (!out[0] || strcmp(out, "c") == 0 || strcmp(out, "posix") == 0) {
@@ -244,13 +266,19 @@ int speech_available(const char *path, const char *fallback_dir) {
 }
 
 struct speech *speech_open(const char *path, const char *fallback_dir) {
-  char gguf[4096], tiny_target[4096];
+  char gguf[4096], tiny_target[4096], primary_tiny[4096];
+  resolve_paths(path, gguf, primary_tiny);
   enum engine_kind kind = pick_engine(path, fallback_dir, gguf, tiny_target, 1);
   if (kind == ENGINE_NONE) return NULL;
 
   struct speech *s = calloc(1, sizeof *s);
   if (!s) return NULL;
   s->kind = kind;
+  const char *forced = getenv("DICTATE_ENGINE");
+  s->auto_mode = (!forced || !*forced || strcmp(forced, "auto") == 0) && !ends_with(path ? path : "", ".tzf");
+  snprintf(s->gguf, sizeof s->gguf, "%s", gguf);
+  snprintf(s->tiny_primary, sizeof s->tiny_primary, "%s", primary_tiny);
+  if (fallback_dir && *fallback_dir) snprintf(s->tiny_fallback, sizeof s->tiny_fallback, "%s", fallback_dir);
 
   if (kind == ENGINE_TINYASR) {
     // Pass only an explicit DICTATE_LANGUAGE so bilingual users in non-Cohere locales still get tinylid auto-detection.
@@ -258,6 +286,8 @@ struct speech *speech_open(const char *path, const char *fallback_dir) {
       free(s);
       return NULL;
     }
+    s->tiny_open = 1;
+    snprintf(s->tiny_dir, sizeof s->tiny_dir, "%s", tiny_target);
     return s;
   }
 
@@ -274,22 +304,57 @@ struct speech *speech_open(const char *path, const char *fallback_dir) {
 #endif
 }
 
-const char *speech_transcribe(struct speech *s, const float *pcm, int samples, const char *language, int allow_truncated) {
-  if (!s || !pcm || samples <= 0) return NULL;
-  if (s->kind == ENGINE_TINYASR) {
-    return Tiny.run(pcm, samples, language, words_context());
-  }
 #ifndef NO_TRANSCRIBE
+static const char *run_cohere(struct transcribe_session *session, const float *pcm, int samples, const char *language,
+                              int allow_truncated) {
   struct transcribe_run_params p;
   transcribe_run_params_init(&p);
   p.timestamps = TRANSCRIBE_TIMESTAMPS_NONE;
   p.language = language;
-  int status = transcribe_run(s->cohere, pcm, samples, &p);
+  int status = transcribe_run(session, pcm, samples, &p);
   if (status && !(allow_truncated && status == TRANSCRIBE_ERR_OUTPUT_TRUNCATED)) {
     fprintf(stderr, "speech: %s\n", transcribe_status_string(status));
     return NULL;
   }
-  return transcribe_full_text(s->cohere);
+  return transcribe_full_text(session);
+}
+#endif
+
+const char *speech_transcribe(struct speech *s, const float *pcm, int samples, const char *language, int allow_truncated) {
+  if (!s || !pcm || samples <= 0) return NULL;
+  if (s->auto_mode && language && *language) {
+    char target[4096];
+    const char *fb = s->tiny_fallback[0] ? s->tiny_fallback : NULL;
+    if (s->kind == ENGINE_TINYASR) {
+      if (resolve_tinyasr_target(s->tiny_primary, fb, language, target)) {
+        if (strcmp(s->tiny_dir, target) != 0 && Tiny.open(target, NULL)) {
+          snprintf(s->tiny_dir, sizeof s->tiny_dir, "%s", target);
+        }
+        return Tiny.run(pcm, samples, language, words_context());
+      }
+      if (cohere_supports_lang(language)) {
+#ifndef NO_TRANSCRIBE
+        if (!s->cohere && s->gguf[0] && access(s->gguf, R_OK) == 0) s->cohere = cohere_open(s->gguf);
+        if (s->cohere) return run_cohere(s->cohere, pcm, samples, language, allow_truncated);
+#endif
+      }
+    } else if (s->kind == ENGINE_COHERE && !cohere_supports_lang(language) && load_tinyasr_plugin(0)) {
+      if (resolve_tinyasr_target(s->tiny_primary, fb, language, target)) {
+        if ((!s->tiny_open || strcmp(s->tiny_dir, target) != 0) && Tiny.open(target, NULL)) {
+          s->tiny_open = 1;
+          snprintf(s->tiny_dir, sizeof s->tiny_dir, "%s", target);
+        }
+        if (s->tiny_open && strcmp(s->tiny_dir, target) == 0) {
+          return Tiny.run(pcm, samples, language, words_context());
+        }
+      }
+    }
+  }
+  if (s->kind == ENGINE_TINYASR) {
+    return Tiny.run(pcm, samples, language, words_context());
+  }
+#ifndef NO_TRANSCRIBE
+  return run_cohere(s->cohere, pcm, samples, language, allow_truncated);
 #else
   (void)allow_truncated;
   return NULL;
@@ -328,13 +393,15 @@ int hear_load(const char *speech, const char *detector) {
 #ifndef NO_TRANSCRIBE
   struct transcribe_model *model = NULL;
   if (Detector) return 1;
-  struct speech *opened = speech_open(speech, NULL);
+  const char *fallback = getenv("DICTATE_MODELS");
+  if (!fallback || !*fallback) fallback = MODELS;
+  struct speech *opened = speech_open(speech, fallback);
   if (!opened) return 0;
   init_transcribe_backends();
   struct transcribe_model_load_params p = on_processor();
   if (!worked(transcribe_model_load_file(detector, &p, &model), detector) ||
       !worked(transcribe_vad_session_init(model, NULL, &Detector), detector)) {
-    if (opened->kind == ENGINE_TINYASR) Tiny.close();
+    if (opened->tiny_open) Tiny.close();
     free(opened);
     return 0;
   }

@@ -27,7 +27,7 @@ dictation-clean: src/dictation-clean.c $(CLEAN) src/dictate.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ src/dictation-clean.c $(CLEAN) -lm -lpcre2-8
 
 libomarchy-speech.so: src/speech.c src/words.c src/names.c src/dictate.h .build-config
-	$(CC) $(CPPFLAGS) $(SPEECH_CPPFLAGS) $(CFLAGS) -shared -fPIC -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@ src/speech.c src/words.c src/names.c $(SPEECH_LIBS) -lm -lpcre2-8
+	$(CC) $(CPPFLAGS) $(SPEECH_CPPFLAGS) $(CFLAGS) -DMODELS='"$(MODELS)"' -shared -fPIC -Wl,-rpath,'$$ORIGIN' $(LDFLAGS) -o $@ src/speech.c src/words.c src/names.c $(SPEECH_LIBS) -lm -lpcre2-8
 
 test: dictation-clean
 	./test.sh $(CLEANUP)
