@@ -6,6 +6,7 @@ int is_english(const char *text);
 char *format_numbers(const char *text);
 char *spell_names(const char *text);
 int everyday(const char *word, int n, int *name);      // a common word in one of our languages; name: has a capital
+int has_capital(const char *word, int n);              // whether a UTF-8 word contains an uppercase letter
 void load_words(void);                     // from then on the speech model gets the words the user listed right
 void add_name(const char *word, int n, int (*common)(const char *, int, int *));       // the same, but it never replaces a common word
 const char *words_context(void);           // listed and window words, space-separated, for context biasing

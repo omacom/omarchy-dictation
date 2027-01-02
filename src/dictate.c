@@ -71,6 +71,11 @@ static int load(void) {
   return 1;
 }
 
+static int tinyasr_common(const char *word, int n, int *name) {
+  if (name) *name = has_capital(word, n);
+  return 0;                                              // tinyasr_file_set_context filters common 1-piece words via its BPE vocab
+}
+
 static void read_window(void) {                          // once all of it is there
   static char text[1 << 16];
   static int used;
@@ -83,7 +88,7 @@ static void read_window(void) {                          // once all of it is th
   for (int n; (n = next_word(&t, &word));) {             // names are the words with a capital that aren't everyday words
     int letters = 1;
     for (int i = 0; i < n; i++) letters &= !isascii((uint8_t)word[i]) || isalpha((uint8_t)word[i]);
-    if (n > 3 && letters) add_name(word, n, everyday);
+    if (n > 3 && letters) add_name(word, n, speech_is_tinyasr(Speech) ? tinyasr_common : everyday);
   }
   pclose(Window);
   Window = NULL;
